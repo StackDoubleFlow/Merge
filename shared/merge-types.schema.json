@@ -1,0 +1,171 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/StackDoubleFlow/Merge/blob/master/shared/merge-types.schema.json",
+  "title": "Merge declarative types manifest (any name, e.g. my-mod.json)",
+  "type": "object",
+  "required": ["types"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1, "default": 1 },
+    "assemblyName": {
+      "type": "string",
+      "description": "Assembly created (or reused); the image is <assemblyName>.dll"
+    },
+    "codeFile": {
+      "type": "string",
+      "description": "Optional .so next to the manifest; symbols for method implementations are dlsym'd from it"
+    },
+    "types": { "type": "array", "items": { "$ref": "#/definitions/type" } }
+  },
+  "definitions": {
+    "typeRef": {
+      "type": "string",
+      "description": "Type reference: 'Ns.Name' (existing or declared earlier in this file), primitive shorthand (void, object, string, bool, char, sbyte, byte, int16, uint16, int32, uint32, int64, uint64, float, double, intptr, uintptr), 'T[]' for SZ arrays, 'T*' for pointers, 'T&' for by-reference (ref/out/in) parameters, or 'Ns.Name`2<A, B>' for a generic type with type arguments."
+    },
+    "customAttributes": {
+      "type": "array",
+      "description": "C# attributes, like [Inject(Id = \"x\")]",
+      "items": {
+        "type": "object",
+        "required": ["type"],
+        "properties": {
+          "type": { "$ref": "#/definitions/typeRef" },
+          "arguments": {
+            "type": "array",
+            "description": "Constructor arguments. The constructor that fits them best is called; Merge aborts if there is none, or no single best.",
+            "items": { "$ref": "#/definitions/attributeValue" }
+          },
+          "named": {
+            "type": "object",
+            "description": "Fields and properties to set. Merge aborts if the attribute has none of that name.",
+            "additionalProperties": { "$ref": "#/definitions/attributeValue" }
+          }
+        }
+      }
+    },
+    "attributeValue": {
+      "description": "A JSON value, or { type, value } to give its C# type where the parameter does not: an enum for an object parameter, or a System.Type, whose value is a type reference. Enums are integers.",
+      "oneOf": [
+        { "type": ["null", "boolean", "number", "string"] },
+        { "type": "array", "items": { "$ref": "#/definitions/attributeValue" } },
+        {
+          "type": "object",
+          "required": ["type", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "$ref": "#/definitions/typeRef" },
+            "value": { "$ref": "#/definitions/attributeValue" }
+          }
+        }
+      ]
+    },
+    "type": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "namespace": { "type": "string", "default": "" },
+        "name": { "type": "string" },
+        "parent": { "$ref": "#/definitions/typeRef" },
+        "interfaces": {
+          "type": "array",
+          "items": { "$ref": "#/definitions/typeRef" }
+        },
+        "attributes": {
+          "type": "integer",
+          "description": "TypeAttributes flags",
+          "default": 0
+        },
+        "typeEnum": {
+          "enum": ["class", "valuetype", "interface"],
+          "default": "class"
+        },
+        "valueType": { "type": "boolean" },
+        "sizeOffset": {
+          "type": "integer",
+          "description": "Merge::API::OffsetSize byte offset for extra native fields"
+        },
+        "sizeOffsetSymbol": {
+          "type": "string",
+          "description": "int32 symbol dlsym'd from codeFile and added to sizeOffset: the size of native-only fields, computed by the compiler. Aborts if missing."
+        },
+        "customAttributes": { "$ref": "#/definitions/customAttributes" },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "type"],
+            "properties": {
+              "name": { "type": "string" },
+              "type": { "$ref": "#/definitions/typeRef" },
+              "attributes": { "type": "integer", "default": 1 },
+              "customAttributes": { "$ref": "#/definitions/customAttributes" }
+            }
+          }
+        },
+        "properties": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string" },
+              "get": {
+                "type": "string",
+                "description": "Name of the getter, a method of this type. Aborts if missing."
+              },
+              "set": {
+                "type": "string",
+                "description": "Name of the setter, a method of this type. Aborts if missing."
+              },
+              "attributes": {
+                "type": "integer",
+                "description": "PropertyAttributes",
+                "default": 0
+              },
+              "customAttributes": { "$ref": "#/definitions/customAttributes" }
+            }
+          }
+        },
+        "methods": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string" },
+              "returnType": { "$ref": "#/definitions/typeRef", "default": "void" },
+              "parameters": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["type"],
+                  "properties": {
+                    "name": { "type": "string" },
+                    "type": { "$ref": "#/definitions/typeRef" },
+                    "attributes": { "type": "integer", "default": 0 },
+                    "customAttributes": { "$ref": "#/definitions/customAttributes" }
+                  }
+                }
+              },
+              "flags": {
+                "type": "integer",
+                "description": "MethodAttributes",
+                "default": 0
+              },
+              "iflags": { "type": "integer", "default": 0 },
+              "symbol": {
+                "type": "string",
+                "description": "Symbol dlsym'd from the manifest's codeFile, used as Il2CppMethodPointer"
+              },
+              "overrides": {
+                "type": "string",
+                "pattern": "^[^:]+::[^:]+$",
+                "description": "'Ns.Base.Type::MethodName' virtual method overridden by this method"
+              },
+              "customAttributes": { "$ref": "#/definitions/customAttributes" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

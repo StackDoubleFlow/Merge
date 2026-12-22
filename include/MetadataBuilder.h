@@ -1,6 +1,10 @@
 #pragma once
-#include "il2cpp-metadata.h"
-#include "il2cpp-runtime-metadata.h"
+#include "vm/GlobalMetadataFileInternals.h"
+#include "il2cpp-class-internals.h"
+// #include "il2cpp-metadata.h"
+// #include "il2cpp-runtime-metadata.h"
+#include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -18,13 +22,17 @@ struct PairHash {
 
 class MetadataBuilder {
 public:
-    void Initialize(const void *baseMetadata);
+    /// `typesCount`: the size of the types table in the unmodified
+    /// Il2CppMetadataRegistration, which the size of its indices depends on.
+    void Initialize(const void *baseMetadata, int32_t typesCount);
     void AppendMetadata(const void *metadata, std::string_view assemblyName,
                         int typeOffset);
     StringIndex AppendString(const char *str);
     std::optional<TypeDefinitionIndex>
     FindTypeDefinition(const char *namespaze, const char *name);
-    void *Finish();
+    void AddTypeDefinition(const Il2CppTypeDefinition &type);
+    /// `typesCount`: as in Initialize, but with the added types.
+    void *Finish(int32_t typesCount);
 
 private:
     TypeDefinitionIndex RedirectTypeDefinition(
@@ -56,15 +64,14 @@ public:
     std::vector<Il2CppTypeDefinition> typeDefinitions;
     std::vector<Il2CppImageDefinition> images;
     std::vector<Il2CppAssemblyDefinition> assemblies;
-    std::vector<Il2CppMetadataUsageList> metadataUsageLists;
-    std::vector<Il2CppMetadataUsagePair> metadataUsagePairs;
     std::vector<Il2CppFieldRef> fieldRefs;
     std::vector<int32_t> referencedAssemblies;
-    std::vector<Il2CppCustomAttributeTypeRange> attributesInfo;
-    std::vector<TypeIndex> attributeTypes;
-    std::vector<TypeIndex> unresolvedVirtualCallParameterTypes;
-    std::vector<Il2CppRange> unresolvedVirtualCallParameterRanges;
+    std::vector<uint8_t> attributeData;
+    std::vector<Il2CppCustomAttributeDataRange> attributeDataRange;
+    std::vector<TypeIndex> unresolvedIndirectCallParameterTypes;
+    std::vector<Il2CppMetadataRange> unresolvedIndirectCallParameterRanges;
     std::vector<Il2CppWindowsRuntimeTypeNamePair> windowsRuntimeTypeNames;
+    std::vector<char> windowsRuntimeStrings;
     std::vector<TypeDefinitionIndex> exportedTypeDefinitions;
 
 private:

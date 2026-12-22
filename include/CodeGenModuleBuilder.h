@@ -8,7 +8,10 @@
 class CodeGenModuleBuilder {
 public:
     CodeGenModuleBuilder(const char *moduleName);
-    void AppendMethod(Il2CppMethodPointer methodPointer, int32_t invokerIdx);
+    /// `unboxingThunk`: what virtual calls use in place of `methodPointer`, or
+    /// null if that is the same.
+    void AppendMethod(Il2CppMethodPointer methodPointer, int32_t invokerIdx,
+                      Il2CppMethodPointer unboxingThunk = nullptr);
     int32_t GetNextMethodRID();
     Il2CppCodeGenModule *Finish();
 
