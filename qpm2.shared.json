@@ -1,0 +1,138 @@
+{
+  "$schema": "https://raw.githubusercontent.com/QuestPackageManager/QPM.Package/refs/heads/main/qpm.shared.schema.json",
+  "config": {
+    "configVersion": "2.0.0",
+    "id": "merge",
+    "version": "0.1.0",
+    "additionalData": {
+      "description": "il2cpp pre-init metadata edit library",
+      "author": "StackDoubleFlow",
+      "license": "MIT",
+      "url": "https://github.com/StackDoubleFlow/Merge"
+    },
+    "workspace": {
+      "scripts": {
+        "build": [
+          "bash ./scripts/build.sh"
+        ],
+        "clean": [
+          "bash ./scripts/build.sh --clean"
+        ],
+        "copy": [
+          "pwsh ./scripts/copy.ps1 $0:?"
+        ],
+        "logcat": [
+          "pwsh ./scripts/start-logging.ps1"
+        ],
+        "restart": [
+          "pwsh ./scripts/restart-game.ps1"
+        ],
+        "stack": [
+          "pwsh ./scripts/ndk-stack.ps1"
+        ],
+        "tomb": [
+          "pwsh ./scripts/pull-tombstone.ps1"
+        ]
+      },
+      "ndk": "^30.0.16248370",
+      "outBinaries": [
+        "build/libmerge.so"
+      ],
+      "toolchainOut": "toolchain.json",
+      "cmake": true
+    },
+    "qmod": {
+      "template": "mod.template.json",
+      "searchDirs": [
+        "./build"
+      ],
+      "includeFiles": [],
+      "id": "merge"
+    },
+    "dependencies": {
+      "beatsaber-hook": {
+        "versionRange": "^10.0.0",
+        "qmod": "required"
+      },
+      "flamingo": {
+        "versionRange": "^1.3.3",
+        "qmod": "required"
+      },
+      "libil2cpp": {
+        "versionRange": "^39.0.1",
+        "qmod": "required"
+      },
+      "paper2_scotland2": {
+        "versionRange": "^4.8.1",
+        "qmod": "required"
+      }
+    },
+    "devDependencies": {
+      "capstone": {
+        "versionRange": "^5.0.9",
+        "qmod": "none"
+      },
+      "scotland2": {
+        "versionRange": "^0.1.10",
+        "qmod": "none"
+      }
+    },
+    "dependenciesDirectory": "extern",
+    "sharedDirectory": "shared"
+  },
+  "restoredDependencies": {
+    "beatsaber-hook": {
+      "restoredVersion": "10.0.0",
+      "qpkgChecksum": "8044cb3c1bac4959443e696d618f9974a2e42aecc4f5d663ec4c275b2d69b532",
+      "restoredBinaries": [
+        "build/libbeatsaber-hook.so"
+      ],
+      "restoredEnv": {}
+    },
+    "capstone": {
+      "restoredVersion": "5.0.10",
+      "qpkgChecksum": "b151714a7867572f4b72b3ce504e46e35ca43682de1eeb972f33d2d32c9136fd",
+      "restoredBinaries": [
+        "libcapstone.a"
+      ],
+      "restoredEnv": {}
+    },
+    "flamingo": {
+      "restoredVersion": "1.3.3",
+      "qpkgChecksum": "0e0e706fd3130af5930d04a264289c05ad3dde14d8a75d63de8b7d3e31f02eac",
+      "restoredBinaries": [
+        "build/libflamingo.so"
+      ],
+      "restoredEnv": {}
+    },
+    "fmt": {
+      "restoredVersion": "12.2.1",
+      "qpkgChecksum": "918012cba1ed2c388ffab91a7bf66e101d0afea8581f0aad9d971097f4217e7d",
+      "restoredBinaries": [],
+      "restoredEnv": {}
+    },
+    "libil2cpp": {
+      "restoredVersion": "39.0.1",
+      "qpkgChecksum": "d842433f7b4674588bbb10cd269914390b2c2baa4d99e99d0cb2133e997305df",
+      "restoredBinaries": [],
+      "restoredEnv": {}
+    },
+    "paper2_scotland2": {
+      "restoredVersion": "4.8.1",
+      "qpkgChecksum": "da6439e3f0f09384cdcf95ee5329ad990ae8d0f96b0e661b093231a955b21f75",
+      "restoredBinaries": [
+        "build/arm64-v8a/libpaper2_scotland2.so"
+      ],
+      "restoredEnv": {}
+    },
+    "scotland2": {
+      "restoredVersion": "0.1.10",
+      "qpkgChecksum": "3588cd163e5cf7c6dd00e2a09d314fe0fd91f1224c47c27d79a5a7ba636804dd",
+      "restoredBinaries": [
+        "build/libsl2.so"
+      ],
+      "restoredEnv": {}
+    }
+  },
+  "env": {}
+}

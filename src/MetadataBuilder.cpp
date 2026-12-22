@@ -1,5 +1,6 @@
 #include "MetadataBuilder.h"
-#include "beatsaber-hook/shared/utils/utils.h"
+#include "MetadataSerialization.h"
+#include "beatsaber-hook/utils.hpp"
 #include "Logger.h"
 
 template<typename T>
@@ -7,63 +8,73 @@ static T MetadataOffset(const void* metadata, size_t sectionOffset, size_t itemI
     return reinterpret_cast<T>(reinterpret_cast<const uint8_t*>(metadata) + sectionOffset) + itemIndex;
 }
 
-#define APPEND_BASE_FUCKED(name, countName) \
-    for (size_t i = 0; i < header->countName / sizeof(decltype(name)::value_type); i++) { \
-        decltype(name)::value_type item = *MetadataOffset<const decltype(name)::value_type*>(baseMetadata, header->name##Offset, i); \
-        name.push_back(item); \
-    }
+using namespace MetadataSerialization;
 
-#define APPEND_BASE(name) APPEND_BASE_FUCKED(name, name##Count)
+// Every section of the file: the vector, its name in the header, and how one
+// record is stored (see MetadataSerialization.h). In file order.
+#define METADATA_SECTIONS(X) \
+    X(stringLiteral, stringLiterals, Il2CppStringLiteral) \
+    X(stringLiteralData, stringLiteralData, char) \
+    X(string, strings, char) \
+    X(events, events, Il2CppEventDefinition) \
+    X(properties, properties, Il2CppPropertyDefinition) \
+    X(methods, methods, Il2CppMethodDefinition) \
+    X(parameterDefaultValues, parameterDefaultValues, Il2CppParameterDefaultValue) \
+    X(fieldDefaultValues, fieldDefaultValues, Il2CppFieldDefaultValue) \
+    X(fieldAndParameterDefaultValueData, fieldAndParameterDefaultValueData, uint8_t) \
+    X(fieldMarshaledSizes, fieldMarshaledSizes, Il2CppFieldMarshaledSize) \
+    X(parameters, parameters, Il2CppParameterDefinition) \
+    X(fields, fields, Il2CppFieldDefinition) \
+    X(genericParameters, genericParameters, Il2CppGenericParameter) \
+    X(genericParameterConstraints, genericParameterConstraints, TypeIndexRecord) \
+    X(genericContainers, genericContainers, Il2CppGenericContainer) \
+    X(nestedTypes, nestedTypes, TypeDefinitionIndex) \
+    X(interfaces, interfaces, TypeIndexRecord) \
+    X(vtableMethods, vtableMethods, EncodedMethodIndex) \
+    X(interfaceOffsets, interfaceOffsets, Il2CppInterfaceOffsetPair) \
+    X(typeDefinitions, typeDefinitions, Il2CppTypeDefinition) \
+    X(images, images, Il2CppImageDefinition) \
+    X(assemblies, assemblies, Il2CppAssemblyDefinition) \
+    X(fieldRefs, fieldRefs, Il2CppFieldRef) \
+    X(referencedAssemblies, referencedAssemblies, int32_t) \
+    X(attributeData, attributeData, uint8_t) \
+    X(attributeDataRange, attributeDataRanges, Il2CppCustomAttributeDataRange) \
+    X(unresolvedIndirectCallParameterTypes, unresolvedIndirectCallParameterTypes, TypeIndexRecord) \
+    X(unresolvedIndirectCallParameterRanges, unresolvedIndirectCallParameterRanges, Il2CppMetadataRange) \
+    X(windowsRuntimeTypeNames, windowsRuntimeTypeNames, Il2CppWindowsRuntimeTypeNamePair) \
+    X(windowsRuntimeStrings, windowsRuntimeStrings, char) \
+    X(exportedTypeDefinitions, exportedTypeDefinitions, TypeDefinitionIndex)
 
-void MetadataBuilder::Initialize(const void *baseMetadata) {
+void MetadataBuilder::Initialize(const void *baseMetadata, int32_t typesCount) {
     auto *header = static_cast<const Il2CppGlobalMetadataHeader *>(baseMetadata);
     CRASH_UNLESS(header->sanity == 0xFAB11BAF);
-    CRASH_UNLESS(header->version == 24);
+    CRASH_UNLESS(header->version == 39);
 
-    APPEND_BASE(stringLiteral)
-    APPEND_BASE(stringLiteralData)
-    APPEND_BASE(string)
-    APPEND_BASE(events)
-    APPEND_BASE(properties)
-    APPEND_BASE(methods)
-    APPEND_BASE(parameterDefaultValues)
-    APPEND_BASE(fieldDefaultValues)
-    APPEND_BASE(fieldAndParameterDefaultValueData)
-    APPEND_BASE(fieldMarshaledSizes)
-    APPEND_BASE(parameters)
-    APPEND_BASE(fields)
-    APPEND_BASE(genericParameters)
-    APPEND_BASE(genericParameterConstraints)
-    APPEND_BASE(genericContainers)
-    APPEND_BASE(nestedTypes)
-    APPEND_BASE(interfaces)
-    APPEND_BASE(vtableMethods)
-    APPEND_BASE(interfaceOffsets)
-    APPEND_BASE(typeDefinitions)
-    APPEND_BASE(images)
-    APPEND_BASE(assemblies)
-    APPEND_BASE(metadataUsageLists)
-    APPEND_BASE(metadataUsagePairs)
-    APPEND_BASE(fieldRefs)
-    APPEND_BASE(referencedAssemblies)
-    APPEND_BASE(attributesInfo)
-    APPEND_BASE(attributeTypes)
-    APPEND_BASE(unresolvedVirtualCallParameterTypes)
-    APPEND_BASE(unresolvedVirtualCallParameterRanges)
-    APPEND_BASE_FUCKED(windowsRuntimeTypeNames, windowsRuntimeTypeNamesSize)
-    APPEND_BASE(exportedTypeDefinitions)
+    const IndexSizes sizes{
+        IndexSizes::For(typesCount),
+        IndexSizes::For(header->typeDefinitions.count),
+        IndexSizes::For(header->genericContainers.count),
+        IndexSizes::For(header->parameters.count),
+    };
+#define READ_SECTION(vec, section, Record) \
+    if (!ReadSection<Record>(baseMetadata, header->section, sizes, vec)) { \
+        SAFE_ABORT("Metadata section " #section " has an unexpected size: {} bytes for {} records", \
+                   header->section.size, header->section.count); \
+    }
+    METADATA_SECTIONS(READ_SECTION)
+#undef READ_SECTION
 
     for (size_t i = 0; i < typeDefinitions.size(); i++) {
         Il2CppTypeDefinition &type = typeDefinitions[i];
-        const char *name = MetadataOffset<const char *>(baseMetadata, header->stringOffset, type.nameIndex);
-        const char *namespaze = MetadataOffset<const char *>(baseMetadata, header->stringOffset, type.namespaceIndex);
+        const char *name = MetadataOffset<const char *>(baseMetadata, header->strings.offset, type.nameIndex);
+        const char *namespaze = MetadataOffset<const char *>(baseMetadata, header->strings.offset, type.namespaceIndex);
         typeNameMap[std::make_pair(namespaze, name)] = i;
     }
 }
 
 void MetadataBuilder::AppendMetadata(const void *metadata, std::string_view assemblyName, int typeOffset) {
-    auto logger = MLogger::GetLogger().WithContext("MetadataBuilder::AppendMetadata");
-    logger.debug("Appending metadata to builder from %p with assembly %s", metadata, assemblyName.data());
+    auto logger = Paper::ConstLoggerContext("Merge (MetadataBuilder::AppendMetadata)");
+    logger.debug("Appending metadata to builder from {} with assembly {}", metadata, assemblyName.data());
     auto *header = static_cast<const Il2CppGlobalMetadataHeader *>(metadata);
     CRASH_UNLESS(header->sanity == 0xFAB11BAF);
     CRASH_UNLESS(header->version == 24);
@@ -71,14 +82,14 @@ void MetadataBuilder::AppendMetadata(const void *metadata, std::string_view asse
     // TODO: maybe use these? idk if it's necessary 
     std::unordered_map<TypeIndex, TypeIndex> typeDefinitionRedirects;
 
-    for (size_t i = 0; i < header->assembliesCount / sizeof(Il2CppAssemblyDefinition); i++) {
-        Il2CppAssemblyDefinition assembly = *MetadataOffset<const Il2CppAssemblyDefinition *>(metadata, header->assembliesOffset, i);
-        const char *aname = MetadataOffset<const char *>(metadata, header->stringOffset, assembly.aname.nameIndex);
+    for (size_t i = 0; i < header->assemblies.size / sizeof(Il2CppAssemblyDefinition); i++) {
+        Il2CppAssemblyDefinition assembly = *MetadataOffset<const Il2CppAssemblyDefinition *>(metadata, header->assemblies.offset, i);
+        const char *aname = MetadataOffset<const char *>(metadata, header->strings.offset, assembly.aname.nameIndex);
         if (assemblyName != aname) continue;
-        logger.debug("Merging metadata from assembly %s", aname);
+        logger.debug("Merging metadata from assembly {}", aname);
 
-        const char *publicKey = MetadataOffset<const char *>(metadata, header->stringOffset, assembly.aname.publicKeyIndex);
-        const char *culture = MetadataOffset<const char *>(metadata, header->stringOffset, assembly.aname.cultureIndex);
+        const char *publicKey = MetadataOffset<const char *>(metadata, header->strings.offset, assembly.aname.publicKeyIndex);
+        const char *culture = MetadataOffset<const char *>(metadata, header->strings.offset, assembly.aname.cultureIndex);
         assembly.aname.nameIndex = AppendString(aname);
         assembly.aname.publicKeyIndex = AppendString(publicKey);
         assembly.aname.cultureIndex = AppendString(culture);
@@ -87,34 +98,34 @@ void MetadataBuilder::AppendMetadata(const void *metadata, std::string_view asse
         AssemblyIndex assemblyIndex = assemblies.size();
         assemblies.push_back(assembly);
 
-        Il2CppImageDefinition image = *MetadataOffset<const Il2CppImageDefinition *>(metadata, header->imagesOffset, imageIndex);
-        const char *imageName = MetadataOffset<const char *>(metadata, header->stringOffset, image.nameIndex);
-        logger.debug("Adding image %s", imageName);
+        Il2CppImageDefinition image = *MetadataOffset<const Il2CppImageDefinition *>(metadata, header->images.offset, imageIndex);
+        const char *imageName = MetadataOffset<const char *>(metadata, header->strings.offset, image.nameIndex);
+        logger.debug("Adding image {}", imageName);
         image.nameIndex = AppendString(imageName);
         image.assemblyIndex = assemblyIndex;
         TypeDefinitionIndex typeStart = typeDefinitions.size();
 
         for (size_t i = 0; i < image.typeCount; i++) {
-            Il2CppTypeDefinition type = *MetadataOffset<const Il2CppTypeDefinition *>(metadata, header->typeDefinitionsOffset, i + image.typeStart);
-            const char *name = MetadataOffset<const char *>(metadata, header->stringOffset, type.nameIndex);
-            const char *namespaze = MetadataOffset<const char *>(metadata, header->stringOffset, type.namespaceIndex);
+            Il2CppTypeDefinition type = *MetadataOffset<const Il2CppTypeDefinition *>(metadata, header->typeDefinitions.offset, i + image.typeStart);
+            const char *name = MetadataOffset<const char *>(metadata, header->strings.offset, type.nameIndex);
+            const char *namespaze = MetadataOffset<const char *>(metadata, header->strings.offset, type.namespaceIndex);
             typeNameMap[std::make_pair(namespaze, name)] = typeDefinitions.size();
-            logger.debug("Adding type %s.%s, interfaces count: %hi, vtable size: %hi", namespaze, name, type.interfaces_count, type.vtable_count);
+            logger.debug("Adding type {}.{}, interfaces count: {}, vtable size: {}", namespaze, name, type.interfaces_count, type.vtable_count);
             type.nameIndex = AppendString(name);
             type.namespaceIndex = AppendString(namespaze);
 
             MethodIndex methodStart = methods.size();
             for (size_t i = 0; i < type.method_count; i++) {
-                Il2CppMethodDefinition method = *MetadataOffset<const Il2CppMethodDefinition *>(metadata, header->methodsOffset, i + type.methodStart);
-                const char *name = MetadataOffset<const char *>(metadata, header->stringOffset, method.nameIndex);
-                logger.debug("Adding method %s, RID: %i, slot: %hi", name, method.token & 0x00FFFFFF, method.slot);
+                Il2CppMethodDefinition method = *MetadataOffset<const Il2CppMethodDefinition *>(metadata, header->methods.offset, i + type.methodStart);
+                const char *name = MetadataOffset<const char *>(metadata, header->strings.offset, method.nameIndex);
+                logger.debug("Adding method {}, RID: {}, slot: {}", name, method.token & 0x00FFFFFF, method.slot);
                 method.nameIndex = AppendString(name);
                 method.declaringType += typeOffset;
                 method.returnType += typeOffset;
                 ParameterIndex parameterStart = parameters.size();
                 for (size_t i = 0; i < method.parameterCount; i++) {
-                    Il2CppParameterDefinition param = *MetadataOffset<const Il2CppParameterDefinition *>(metadata, header->parametersOffset, i + method.parameterStart);
-                    const char *name = MetadataOffset<const char *>(metadata, header->stringOffset, param.nameIndex);
+                    Il2CppParameterDefinition param = *MetadataOffset<const Il2CppParameterDefinition *>(metadata, header->parameters.offset, i + method.parameterStart);
+                    const char *name = MetadataOffset<const char *>(metadata, header->strings.offset, param.nameIndex);
                     param.nameIndex = AppendString(name);
                     param.typeIndex += typeOffset;
                     parameters.push_back(param);
@@ -137,7 +148,7 @@ TypeDefinitionIndex MetadataBuilder::RedirectTypeDefinition(std::unordered_map<T
                                                             TypeDefinitionIndex modType, ImageIndex imageIndex, const void *metadata) {
     auto *header = static_cast<const Il2CppGlobalMetadataHeader *>(metadata);
 
-    const Il2CppImageDefinition *image = MetadataOffset<const Il2CppImageDefinition *>(metadata, header->imagesOffset, imageIndex);
+    const Il2CppImageDefinition *image = MetadataOffset<const Il2CppImageDefinition *>(metadata, header->images.offset, imageIndex);
     if (modType >= image->typeStart && modType < image->typeStart + image->typeCount) {
         // TODO: return the new type index
         return modType;
@@ -149,10 +160,10 @@ TypeDefinitionIndex MetadataBuilder::RedirectTypeDefinition(std::unordered_map<T
     }
 
     // Look for the mod image the type is in
-    for (ImageIndex imageIndex = 0; imageIndex < header->imagesCount / sizeof(Il2CppImageDefinition); imageIndex++) {
-        const Il2CppImageDefinition *modImage = MetadataOffset<const Il2CppImageDefinition *>(metadata, header->imagesOffset, imageIndex);
-        const char *modImageName = MetadataOffset<const char *>(metadata, header->stringOffset, modImage->nameIndex);
-        MLogger::GetLogger().info("Looking for %i in range %i..%i", modType, modImage->typeStart, modImage->typeStart + modImage->typeCount);
+    for (ImageIndex imageIndex = 0; imageIndex < header->images.size / sizeof(Il2CppImageDefinition); imageIndex++) {
+        const Il2CppImageDefinition *modImage = MetadataOffset<const Il2CppImageDefinition *>(metadata, header->images.offset, imageIndex);
+        const char *modImageName = MetadataOffset<const char *>(metadata, header->strings.offset, modImage->nameIndex);
+        MLogger.info("Looking for {} in range {}..{}", modType, modImage->typeStart, modImage->typeStart + modImage->typeCount);
         if (modType >= modImage->typeStart && modType < modImage->typeStart + modImage->typeCount) {
             // Find our equivalent image
             for (Il2CppImageDefinition &image : images) {
@@ -165,11 +176,11 @@ TypeDefinitionIndex MetadataBuilder::RedirectTypeDefinition(std::unordered_map<T
                     return baseType;
                 }
             }
-            MLogger::GetLogger().error("Could not find equavalent image for %s", modImageName);
+            MLogger.error("Could not find equavalent image for {}", modImageName);
             SAFE_ABORT();
         }
     }
-    MLogger::GetLogger().error("Could not mod image containing mod type %i", modType);
+    MLogger.error("Could not mod image containing mod type {}", modType);
     SAFE_ABORT();
 }
 
@@ -182,61 +193,33 @@ StringIndex MetadataBuilder::AppendString(const char *str) {
     return idx;
 }
 
-#define BUILD_METADATA_FUCKED(name, countName) \
-    newHeader->name##Offset = i; \
-    newHeader->countName = name.size() * sizeof(decltype(name)::value_type); \
-    for (auto &item : name) { \
-        *(reinterpret_cast<decltype(name)::value_type *>(reinterpret_cast<uint8_t *>(metadata) + i)) = item; \
-        i += sizeof(decltype(name)::value_type); \
-    }
+void MetadataBuilder::AddTypeDefinition(const Il2CppTypeDefinition &type) {
+    typeNameMap.emplace(std::make_pair(&string[type.namespaceIndex], &string[type.nameIndex]), typeDefinitions.size());
+    typeDefinitions.push_back(type);
+}
 
-#define BUILD_METADATA(name) BUILD_METADATA_FUCKED(name, name##Count)
+void *MetadataBuilder::Finish(int32_t typesCount) {
+    const IndexSizes sizes{
+        IndexSizes::For(typesCount),
+        IndexSizes::For(static_cast<int32_t>(typeDefinitions.size())),
+        IndexSizes::For(static_cast<int32_t>(genericContainers.size())),
+        IndexSizes::For(static_cast<int32_t>(parameters.size())),
+    };
+    Il2CppGlobalMetadataHeader header{};
+    header.sanity = 0xFAB11BAF;
+    header.version = 39;
 
-void *MetadataBuilder::Finish() {
-    // TODO: Calculate metadata size
-    // but for right now I'll just do 20mb
-    void *metadata = new char[20000000];
-    Il2CppGlobalMetadataHeader *newHeader = static_cast<Il2CppGlobalMetadataHeader *>(metadata);
-    newHeader->sanity = 0xFAB11BAF;
-    newHeader->version = 24;
+    // il2cpp keeps pointers into the metadata: never freed
+    auto &metadata = *new std::vector<uint8_t>(sizeof(header));
+#define WRITE_SECTION(vec, section, Record) \
+    header.section = WriteSection<Record>(metadata, sizes, vec);
+    METADATA_SECTIONS(WRITE_SECTION)
+#undef WRITE_SECTION
+    memcpy(metadata.data(), &header, sizeof(header));
 
-    int32_t i = sizeof(Il2CppGlobalMetadataHeader);
-    BUILD_METADATA(stringLiteral)
-    BUILD_METADATA(stringLiteralData)
-    BUILD_METADATA(string)
-    BUILD_METADATA(events)
-    BUILD_METADATA(properties)
-    BUILD_METADATA(methods)
-    BUILD_METADATA(parameterDefaultValues)
-    BUILD_METADATA(fieldDefaultValues)
-    BUILD_METADATA(fieldAndParameterDefaultValueData)
-    BUILD_METADATA(fieldMarshaledSizes)
-    BUILD_METADATA(parameters)
-    BUILD_METADATA(fields)
-    BUILD_METADATA(genericParameters)
-    BUILD_METADATA(genericParameterConstraints)
-    BUILD_METADATA(genericContainers)
-    BUILD_METADATA(nestedTypes)
-    BUILD_METADATA(interfaces)
-    BUILD_METADATA(vtableMethods)
-    BUILD_METADATA(interfaceOffsets)
-    BUILD_METADATA(typeDefinitions)
-    BUILD_METADATA(images)
-    BUILD_METADATA(assemblies)
-    BUILD_METADATA(metadataUsageLists)
-    BUILD_METADATA(metadataUsagePairs)
-    BUILD_METADATA(fieldRefs)
-    BUILD_METADATA(referencedAssemblies)
-    BUILD_METADATA(attributesInfo)
-    BUILD_METADATA(attributeTypes)
-    BUILD_METADATA(unresolvedVirtualCallParameterTypes)
-    BUILD_METADATA(unresolvedVirtualCallParameterRanges)
-    BUILD_METADATA_FUCKED(windowsRuntimeTypeNames, windowsRuntimeTypeNamesSize)
-    BUILD_METADATA(exportedTypeDefinitions)
-    
-    MLogger::GetLogger().debug("Built new metadata at %p with size %i", metadata, i);
+    MLogger.debug("Built new metadata at {} with size {}", fmt::ptr(metadata.data()), metadata.size());
 
-    return metadata;
+    return metadata.data();
 }
 
 std::optional<TypeDefinitionIndex> MetadataBuilder::FindTypeDefinition(const char *namespaze, const char *name) {
@@ -246,7 +229,7 @@ std::optional<TypeDefinitionIndex> MetadataBuilder::FindTypeDefinition(const cha
     }
     // for (auto &[pair, idx] : typeNameMap) {
     //     auto &[namespaze, name] = pair;
-    //     MLogger::GetLogger().info("%s.%s", namespaze.c_str(), name.c_str());
+    //     MLogger.info("{}.{}", namespaze.c_str(), name.c_str());
     // }
     return std::nullopt;
 }

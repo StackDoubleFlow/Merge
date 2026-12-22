@@ -8,13 +8,20 @@ This library is released to [QPM](https://github.com/sc2ad/QuestPackageManager).
 Simply add and restore the dependency like so:
 
 ```bash
-qpm dependency add "merge"
-qpm restore
+qpm2 dependency add merge
+qpm2 restore
+```
+
+## Building
+
+```bash
+qpm2 restore
+qpm2 s build
 ```
 
 ## Platform Support
 
-Merge is intended to be used for IL2CPP 24.5 (Unity 2019.4.21-2019.4.x) on AArch64. Functionalily on other platforms is not guaranteed. 
+Merge supports il2cpp metadata v39 (Unity 6) on AArch64.
 
 ## Example
 
