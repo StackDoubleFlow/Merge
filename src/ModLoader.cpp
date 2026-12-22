@@ -3,6 +3,7 @@
 #include "MetadataBuilder.h"
 #include "ModReader.h"
 #include "TypeLayout.h"
+#include "merge-api.h"
 #include <set>
 #include "XRefHelper.h"
 #include "beatsaber-hook/api.hpp"
@@ -96,6 +97,7 @@ void ModLoader::Initialize() {
 }
 
 void *ModLoader::CreateNewMetadata() {
+    Merge::API::InheritFinalizers();
     return metadataBuilder.Finish(GetTypesCount());
 }
 

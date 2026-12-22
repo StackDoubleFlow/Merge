@@ -2,7 +2,7 @@
 #include "merge-api.h"
 #include "vector"
 
-void merge_initialize();
+void merge_initialize() { Merge::API::Initialize(); }
 
 TypeDefinitionIndex merge_find_type_definition_index(char *namespaze,
                                                      char *name) {
@@ -29,6 +29,17 @@ TypeIndex merge_create_sz_array_type(TypeIndex elementType) {
 
 TypeIndex merge_create_pointer_type(TypeIndex type) {
     return Merge::API::CreatePointerType(type);
+}
+
+TypeIndex merge_create_by_ref_type(TypeIndex type) {
+    return Merge::API::CreateByRefType(type);
+}
+
+TypeIndex merge_create_generic_inst(TypeDefinitionIndex genericType,
+                                    TypeIndex *typeArgs,
+                                    int32_t typeArgsCount) {
+    return Merge::API::CreateGenericInst(genericType,
+                                         std::span(typeArgs, typeArgsCount));
 }
 
 AssemblyIndex merge_create_assembly(char *name) {
@@ -135,6 +146,10 @@ void merge_set_method_overrides(TypeDefinitionIndex type,
         map.insert(std::make_pair(overridingMethods[i], virtualMethods[i]));
     }
     Merge::API::SetMethodOverrides(type, map);
+}
+
+void merge_create_virtual_slot(MethodIndex method) {
+    Merge::API::CreateVirtualSlot(method);
 }
 
 void merge_set_custom_attributes(ImageIndex image,

@@ -1,4 +1,5 @@
 #include "merge-api.h"
+#include "Invoker.h"
 #include "Logger.h"
 #include "ModLoader.h"
 #include "TypeUtils.h"
@@ -59,6 +60,15 @@ TypeIndex CreatePointerType(TypeIndex pointee) {
     Il2CppType type{};
     type.data.type = ModLoader::GetType(pointee);
     type.type = IL2CPP_TYPE_PTR;
+    return AddType(type);
+}
+
+TypeIndex CreateByRefType(TypeIndex target) {
+    Il2CppType type = *ModLoader::GetType(target);
+    type.attrs = 0;
+    type.byref = true;
+    // As in the types Unity writes: a reference to a value is not a value
+    type.valuetype = false;
     return AddType(type);
 }
 
@@ -174,6 +184,10 @@ Il2CppImageDefinition *GetImageDefinition(ImageIndex idx) {
 }
 
 namespace {
+
+/// Bit of `Il2CppTypeDefinition::bitfield` that makes il2cpp finalize the
+/// instances of a type.
+constexpr uint32_t kHasFinalizer = 1 << 2;
 
 /// A method as a vtable entry: the usage in the top 3 bits, then the index
 /// shifted by one (il2cpp's `GetDecodedMethodIndex`), with the low bit set
@@ -402,14 +416,25 @@ MethodIndex CreateMethods(ImageIndex image, TypeDefinitionIndex type,
         methodDef.slot = -1;
         methodDef.parameterCount = method.parameters.size();
         builder.methods.push_back(methodDef);
-        int32_t invokerIdx = ModLoader::GetInvokersCount();
-        ModLoader::addedInvokers.push_back(method.invoker);
+        // A method without a body has none: il2cpp throws if it is invoked
+        int32_t invokerIdx = -1;
+        Il2CppMethodPointer unboxingThunk = nullptr;
+        if (method.methodPointer) {
+            invokerIdx = ModLoader::GetInvokersCount();
+            ModLoader::addedInvokers.push_back(
+                method.invoker ? method.invoker : Merge::InvokeAny);
+            if ((method.flags & METHOD_ATTRIBUTE_VIRTUAL) &&
+                (builder.typeDefinitions[type].bitfield & 1)) {
+                unboxingThunk = Merge::MakeUnboxingThunk(method.methodPointer);
+            }
+        }
         logger.debug("Adding method {}, RID: {}", method.name.data(), rid);
-        moduleBuilder.AppendMethod(method.methodPointer, invokerIdx);
+        moduleBuilder.AppendMethod(method.methodPointer, invokerIdx,
+                                   unboxingThunk);
 
         Il2CppTypeDefinition &typeDef = builder.typeDefinitions[type];
         if (method.name == "Finalize") {
-            typeDef.bitfield |= (1 << 2);
+            typeDef.bitfield |= kHasFinalizer;
         } else if (method.name == ".cctor") {
             typeDef.bitfield |= (1 << 3);
         }
@@ -564,6 +589,60 @@ void SetMethodOverrides(TypeDefinitionIndex typeIdx,
         VTableIndex vtableIdx = type.vtableStart + slot;
         builder.vtableMethods[vtableIdx] = EncodeMethodDef(oMethodIdx);
         oMethod.slot = slot;
+    }
+}
+
+void CreateVirtualSlot(MethodIndex methodIdx) {
+    MetadataBuilder &builder = ModLoader::metadataBuilder;
+    Il2CppMethodDefinition &method = builder.methods[methodIdx];
+    Il2CppTypeDefinition &type = builder.typeDefinitions[method.declaringType];
+    if (type.flags & TYPE_ATTRIBUTE_INTERFACE) {
+        // The slots of an interface are in the types that implement it
+        method.slot = methodIdx - type.methodStart;
+        return;
+    }
+    // Slots are contiguous, and a child starts with a copy of its parent's
+    CRASH_UNLESS(type.vtableStart + type.vtable_count ==
+                 builder.vtableMethods.size());
+    method.slot = type.vtable_count++;
+    builder.vtableMethods.push_back(EncodeMethodDef(methodIdx));
+}
+
+void InheritFinalizers() {
+    MetadataBuilder &builder = ModLoader::metadataBuilder;
+    TypeDefinitionIndex objectIdx = FindTypeDefinitionIndex("System", "Object");
+    CRASH_UNLESS(objectIdx != -1);
+    MethodIndex objectFinalize =
+        FindMethodDefinitionIndex(objectIdx, "Finalize", 0);
+    CRASH_UNLESS(objectFinalize != -1);
+    uint16_t slot = builder.methods[objectFinalize].slot;
+
+    // A parent is always created before its children, so one pass in creation
+    // order reaches every generation.
+    for (size_t i = ModLoader::baseTypeDefinitionsCount;
+         i < builder.typeDefinitions.size(); i++) {
+        Il2CppTypeDefinition &type = builder.typeDefinitions[i];
+        if (type.parentIndex == -1) {
+            continue;
+        }
+        const Il2CppTypeDefinition &parent =
+            builder.typeDefinitions[ModLoader::GetTypeDefinitionIndex(type.parentIndex)];
+        if (!(parent.bitfield & kHasFinalizer)) {
+            continue;
+        }
+        type.bitfield |= kHasFinalizer;
+
+        // The vtable was copied when the type was created, possibly before
+        // the parent got its override.
+        EncodedMethodIndex &entry =
+            builder.vtableMethods[type.vtableStart + slot];
+        bool overridden = false;
+        for (uint16_t i = 0; i < type.method_count; i++) {
+            overridden |= entry == EncodeMethodDef(type.methodStart + i);
+        }
+        if (!overridden) {
+            entry = builder.vtableMethods[parent.vtableStart + slot];
+        }
     }
 }
 

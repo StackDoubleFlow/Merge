@@ -5,7 +5,13 @@ CodeGenModuleBuilder::CodeGenModuleBuilder(const char *moduleName) {
 }
 
 void CodeGenModuleBuilder::AppendMethod(Il2CppMethodPointer methodPointer,
-                                        int32_t invokerIdx) {
+                                        int32_t invokerIdx,
+                                        Il2CppMethodPointer unboxingThunk) {
+    if (unboxingThunk) {
+        // il2cpp searches these by token: rids only grow, so they are sorted
+        uint32_t token = 0x06000000 | GetNextMethodRID();
+        adjusterThunks.push_back({token, unboxingThunk});
+    }
     methodPointers.push_back(methodPointer);
     invokerIndices.push_back(invokerIdx);
 }

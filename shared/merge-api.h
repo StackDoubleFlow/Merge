@@ -4,6 +4,7 @@
 #include "il2cpp-metadata.h"
 #include "merge-export.h"
 #include "vm/GlobalMetadataFileInternals.h"
+#include <cstdint>
 #include <span>
 #include <string_view>
 #include <unordered_map>
@@ -37,6 +38,8 @@ struct MergeMethodDefinition {
     std::span<MergeParameterDefinition> parameters;
     TypeIndex returnType;
     Il2CppMethodPointer methodPointer;
+    // What il2cpp calls the method through when it does not know the signature
+    // (reflection, Unity messages). Null for one that handles any signature.
     InvokerMethod invoker;
     uint16_t flags;
     uint16_t iflags;
@@ -88,6 +91,14 @@ MERGE_EXPORT TypeIndex CreateSZArrayType(TypeIndex elementType);
  * @return The index of the pointer type.
  */
 MERGE_EXPORT TypeIndex CreatePointerType(TypeIndex type);
+
+/**
+ * Creates a type for passing the given type by reference (`ref`, `out`, `in`).
+ *
+ * @param type The type that is referred to.
+ * @return The index of the by reference type.
+ */
+MERGE_EXPORT TypeIndex CreateByRefType(TypeIndex type);
 
 /**
  * Creates an instantiation of a generic type definition
@@ -260,6 +271,26 @@ using OverridesMap = std::unordered_map<MethodIndex, MethodIndex>;
  */
 MERGE_EXPORT void SetMethodOverrides(TypeDefinitionIndex type,
                                      const OverridesMap &overrides);
+
+/**
+ * Gives a new virtual method, one that overrides nothing, its own vtable slot.
+ * Types created after this can override it.
+ *
+ * This also applies to the methods of an interface. For other types, call it
+ * before creating the next type.
+ *
+ * @param method The method to create a slot for.
+ */
+MERGE_EXPORT void CreateVirtualSlot(MethodIndex method);
+
+/**
+ * Make every added type whose parent has a finalizer run it too, unless the
+ * type overrides `Finalize` itself.
+ *
+ * il2cpp does not look at the parent: each type is marked for finalization on
+ * its own. Merge calls this when it builds the metadata; mods do not need to.
+ */
+MERGE_EXPORT void InheritFinalizers();
 
 /**
  * Set all the custom attributes in an image.
