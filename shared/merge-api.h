@@ -2,6 +2,7 @@
 
 #include "il2cpp-class-internals.h"
 #include "il2cpp-metadata.h"
+#include "merge-export.h"
 #include "vm/GlobalMetadataFileInternals.h"
 #include <span>
 #include <string_view>
@@ -25,6 +26,7 @@ struct MergeFieldDefinition {
 
 struct MergePropertyDefinition {
     std::string_view name;
+    // Index of a method in the same type, or -1
     MethodIndex get;
     MethodIndex set;
     uint32_t attrs;
@@ -68,7 +70,7 @@ struct MergeCustomAttributeTarget {
 };
 
 /// Initialize Merge and its API. Call this before anything else.
-void Initialize();
+MERGE_EXPORT void Initialize();
 
 /**
  * Creates a zero indexed, single dimensional array type from a given element
@@ -77,7 +79,7 @@ void Initialize();
  * @param elementType The index of the element type.
  * @return The index of the array type.
  */
-TypeIndex CreateSZArrayType(TypeIndex elementType);
+MERGE_EXPORT TypeIndex CreateSZArrayType(TypeIndex elementType);
 
 /**
  * Creates a pointer type of the given type.
@@ -85,7 +87,7 @@ TypeIndex CreateSZArrayType(TypeIndex elementType);
  * @param type The type to create a pointer type of.
  * @return The index of the pointer type.
  */
-TypeIndex CreatePointerType(TypeIndex type);
+MERGE_EXPORT TypeIndex CreatePointerType(TypeIndex type);
 
 /**
  * Creates an instantiation of a generic type definition
@@ -93,8 +95,8 @@ TypeIndex CreatePointerType(TypeIndex type);
  * @param genericType The generic type definition to instantiate
  * @param typeArgs The types to assign to the generic parameters
  */
-TypeIndex CreateGenericInst(TypeDefinitionIndex genericTypeDef,
-                            std::span<TypeIndex> typeArgs);
+MERGE_EXPORT TypeIndex CreateGenericInst(TypeDefinitionIndex genericTypeDef,
+                                         std::span<TypeIndex> typeArgs);
 
 /**
  * Creates an assembly and adds it to the metadata.
@@ -104,7 +106,7 @@ TypeIndex CreateGenericInst(TypeDefinitionIndex genericTypeDef,
  * @param name The name if the assembly to create.
  * @return Index of the assembly created.
  */
-AssemblyIndex CreateAssembly(std::string_view name);
+MERGE_EXPORT AssemblyIndex CreateAssembly(std::string_view name);
 
 /**
  * Finds an existing assembly in the metadata.
@@ -112,7 +114,7 @@ AssemblyIndex CreateAssembly(std::string_view name);
  * @param name The name of the assembly.
  * @return The index of the assembly of it was found, otherwise -1
  */
-AssemblyIndex FindAssemblyIndex(std::string_view name);
+MERGE_EXPORT AssemblyIndex FindAssemblyIndex(std::string_view name);
 
 /**
  * Gets an existing assembly definition from the metadata at the specified
@@ -121,7 +123,7 @@ AssemblyIndex FindAssemblyIndex(std::string_view name);
  * @param idx The index of the assembly definition.
  * @return A pointer to the assembly definition.
  */
-Il2CppAssemblyDefinition *GetAssemblyDefinition(AssemblyIndex idx);
+MERGE_EXPORT Il2CppAssemblyDefinition *GetAssemblyDefinition(AssemblyIndex idx);
 
 /**
  * Creates an image and links it to the assembly.
@@ -130,7 +132,8 @@ Il2CppAssemblyDefinition *GetAssemblyDefinition(AssemblyIndex idx);
  * @param name The name of the image to create.
  * @return Index of the image created.
  */
-ImageIndex CreateImage(AssemblyIndex assembly, std::string_view name);
+MERGE_EXPORT ImageIndex CreateImage(AssemblyIndex assembly,
+                                    std::string_view name);
 
 /**
  * Gets an existing image definition from the metadata at the specified index.
@@ -138,7 +141,7 @@ ImageIndex CreateImage(AssemblyIndex assembly, std::string_view name);
  * @param idx The index of the image definition.
  * @return A pointer to the image definition.
  */
-Il2CppImageDefinition *GetImageDefinition(ImageIndex idx);
+MERGE_EXPORT Il2CppImageDefinition *GetImageDefinition(ImageIndex idx);
 
 /**
  * Creates type definitions in the image.
@@ -147,8 +150,8 @@ Il2CppImageDefinition *GetImageDefinition(ImageIndex idx);
  * @param types Descriptions of the types to create.
  * @return Index of first type definition created.
  */
-TypeDefinitionIndex CreateTypes(ImageIndex image,
-                                std::span<MergeTypeDefinition> types);
+MERGE_EXPORT TypeDefinitionIndex
+CreateTypes(ImageIndex image, std::span<MergeTypeDefinition> types);
 
 /**
  * Appends types to the last image you used CreateTypes with.
@@ -156,7 +159,8 @@ TypeDefinitionIndex CreateTypes(ImageIndex image,
  * @param types Descriptions of the types to create.
  * @return Index of first type definition appended to the image.
  */
-TypeDefinitionIndex AppendTypes(std::span<MergeTypeDefinition> types);
+MERGE_EXPORT TypeDefinitionIndex
+AppendTypes(std::span<MergeTypeDefinition> types);
 
 /**
  * Finds an existing type definition in the metadata.
@@ -165,8 +169,8 @@ TypeDefinitionIndex AppendTypes(std::span<MergeTypeDefinition> types);
  * @param name The name of the type.
  * @return The index of the type definition of it was found, otherwise -1
  */
-TypeDefinitionIndex FindTypeDefinitionIndex(std::string_view namespaze,
-                                            std::string_view name);
+MERGE_EXPORT TypeDefinitionIndex
+FindTypeDefinitionIndex(std::string_view namespaze, std::string_view name);
 
 /**
  * Gets an existing type definition from the metadata at the specified index.
@@ -174,7 +178,7 @@ TypeDefinitionIndex FindTypeDefinitionIndex(std::string_view namespaze,
  * @param idx The index of the type definition.
  * @return A pointer to the type definition.
  */
-Il2CppTypeDefinition *GetTypeDefinition(TypeDefinitionIndex idx);
+MERGE_EXPORT Il2CppTypeDefinition *GetTypeDefinition(TypeDefinitionIndex idx);
 
 /**
  * Creates methods in a type.
@@ -184,8 +188,9 @@ Il2CppTypeDefinition *GetTypeDefinition(TypeDefinitionIndex idx);
  * @param methods Descriptions of the methods to create.
  * @return Index of the first method created.
  */
-MethodIndex CreateMethods(ImageIndex image, TypeDefinitionIndex type,
-                          std::span<MergeMethodDefinition> methods);
+MERGE_EXPORT MethodIndex
+CreateMethods(ImageIndex image, TypeDefinitionIndex type,
+              std::span<MergeMethodDefinition> methods);
 
 /**
  * Finds an existing method definition in the metadata.
@@ -195,9 +200,9 @@ MethodIndex CreateMethods(ImageIndex image, TypeDefinitionIndex type,
  * @param paramCount The number of parameters the method has.
  * @return The index of the method definition of it was found, otherwise -1
  */
-MethodIndex FindMethodDefinitionIndex(TypeDefinitionIndex typeIdx,
-                                      std::string_view name,
-                                      uint16_t paramCount);
+MERGE_EXPORT MethodIndex FindMethodDefinitionIndex(TypeDefinitionIndex typeIdx,
+                                                   std::string_view name,
+                                                   uint16_t paramCount);
 
 /**
  * Gets an existing method definition from the metadata at the specified index.
@@ -205,7 +210,7 @@ MethodIndex FindMethodDefinitionIndex(TypeDefinitionIndex typeIdx,
  * @param idx The index of the method definition.
  * @return A pointer to the method definition.
  */
-Il2CppMethodDefinition GetMethodDefinition(MethodIndex idx);
+MERGE_EXPORT Il2CppMethodDefinition GetMethodDefinition(MethodIndex idx);
 
 /**
  * Creates fields in a type.
@@ -214,8 +219,8 @@ Il2CppMethodDefinition GetMethodDefinition(MethodIndex idx);
  * @param fields Descriptions of the fields to create.
  * @return Index of the first field created.
  */
-FieldIndex CreateFields(ImageIndex image, TypeDefinitionIndex type,
-                        std::span<MergeFieldDefinition> fields);
+MERGE_EXPORT FieldIndex CreateFields(ImageIndex image, TypeDefinitionIndex type,
+                                     std::span<MergeFieldDefinition> fields);
 
 /**
  * Creates properties in a type.
@@ -224,8 +229,9 @@ FieldIndex CreateFields(ImageIndex image, TypeDefinitionIndex type,
  * @param properties Descriptions of the properties to create.
  * @return Index of the first property created.
  */
-PropertyIndex CreateProperties(ImageIndex image, TypeDefinitionIndex type,
-                               std::span<MergePropertyDefinition> properties);
+MERGE_EXPORT PropertyIndex
+CreateProperties(ImageIndex image, TypeDefinitionIndex type,
+                 std::span<MergePropertyDefinition> properties);
 
 /**
  * Sets the declaring type of a method.
@@ -233,7 +239,7 @@ PropertyIndex CreateProperties(ImageIndex image, TypeDefinitionIndex type,
  * @param method The index of a method to set the declaring type of.
  * @param type The type to set the declaying type to.
  */
-void SetMethodDeclaringType(MethodIndex method, TypeIndex type);
+MERGE_EXPORT void SetMethodDeclaringType(MethodIndex method, TypeIndex type);
 
 using OverridesMap = std::unordered_map<MethodIndex, MethodIndex>;
 
@@ -252,8 +258,8 @@ using OverridesMap = std::unordered_map<MethodIndex, MethodIndex>;
  * @param overrides Mapping of the methods in `type` to the methods you want to
  * override
  */
-void SetMethodOverrides(TypeDefinitionIndex type,
-                        const OverridesMap &overrides);
+MERGE_EXPORT void SetMethodOverrides(TypeDefinitionIndex type,
+                                     const OverridesMap &overrides);
 
 /**
  * Set all the custom attributes in an image.
@@ -263,8 +269,9 @@ void SetMethodOverrides(TypeDefinitionIndex type,
  * @param image The image containing the targets.
  * @param targets Each target to set the custom attributes of.
  */
-void SetCustomAttributes(ImageIndex image,
-                         std::span<MergeCustomAttributeTarget> targets);
+MERGE_EXPORT void
+SetCustomAttributes(ImageIndex image,
+                    std::span<MergeCustomAttributeTarget> targets);
 
 /**
  * Offsets the size of a type definition. This can be useful for custom c++
@@ -276,6 +283,6 @@ void SetCustomAttributes(ImageIndex image,
  * @param type The type defintion to modify.
  * @param sizeOffset The amount of bytes to offset the size by.
  */
-void OffsetSize(TypeDefinitionIndex type, int32_t sizeOffset);
+MERGE_EXPORT void OffsetSize(TypeDefinitionIndex type, int32_t sizeOffset);
 
 } // end namespace Merge::API
