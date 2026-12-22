@@ -1,72 +1,43 @@
 #include "Logger.h"
-#include "il2cpp-metadata.h"
+#include "vm/GlobalMetadataFileInternals.h"
 
-void MLogger::LogMetadataHeader(const Il2CppGlobalMetadataHeader *header) {
-    Logger &logger = GetLogger();
-    logger.debug("sanity: %i", header->sanity);
-    logger.debug("version: %i", header->version);
-    logger.debug("stringLiteralOffset: %i", header->stringLiteralOffset);
-    logger.debug("stringLiteralCount: %i", header->stringLiteralCount);
-    logger.debug("stringLiteralDataOffset: %i", header->stringLiteralDataOffset);
-    logger.debug("stringLiteralDataCount: %i", header->stringLiteralDataCount);
-    logger.debug("stringOffset: %i", header->stringOffset);
-    logger.debug("stringCount: %i", header->stringCount);
-    logger.debug("eventsOffset: %i", header->eventsOffset);
-    logger.debug("eventsCount: %i", header->eventsCount);
-    logger.debug("propertiesOffset: %i", header->propertiesOffset);
-    logger.debug("propertiesCount: %i", header->propertiesCount);
-    logger.debug("methodsOffset: %i", header->methodsOffset);
-    logger.debug("methodsCount: %i", header->methodsCount);
-    logger.debug("parameterDefaultValuesOffset: %i", header->parameterDefaultValuesOffset);
-    logger.debug("parameterDefaultValuesCount: %i", header->parameterDefaultValuesCount);
-    logger.debug("fieldDefaultValuesOffset: %i", header->fieldDefaultValuesOffset);
-    logger.debug("fieldDefaultValuesCount: %i", header->fieldDefaultValuesCount);
-    logger.debug("fieldAndParameterDefaultValueDataOffset: %i", header->fieldAndParameterDefaultValueDataOffset);
-    logger.debug("fieldAndParameterDefaultValueDataCount: %i", header->fieldAndParameterDefaultValueDataCount);
-    logger.debug("fieldMarshaledSizesOffset: %i", header->fieldMarshaledSizesOffset);
-    logger.debug("fieldMarshaledSizesCount: %i", header->fieldMarshaledSizesCount);
-    logger.debug("parametersOffset: %i", header->parametersOffset);
-    logger.debug("parametersCount: %i", header->parametersCount);
-    logger.debug("fieldsOffset: %i", header->fieldsOffset);
-    logger.debug("fieldsCount: %i", header->fieldsCount);
-    logger.debug("genericParametersOffset: %i", header->genericParametersOffset);
-    logger.debug("genericParametersCount: %i", header->genericParametersCount);
-    logger.debug("genericParameterConstraintsOffset: %i", header->genericParameterConstraintsOffset);
-    logger.debug("genericParameterConstraintsCount: %i", header->genericParameterConstraintsCount);
-    logger.debug("genericContainersOffset: %i", header->genericContainersOffset);
-    logger.debug("genericContainersCount: %i", header->genericContainersCount);
-    logger.debug("nestedTypesOffset: %i", header->nestedTypesOffset);
-    logger.debug("nestedTypesCount: %i", header->nestedTypesCount);
-    logger.debug("interfacesOffset: %i", header->interfacesOffset);
-    logger.debug("interfacesCount: %i", header->interfacesCount);
-    logger.debug("vtableMethodsOffset: %i", header->vtableMethodsOffset);
-    logger.debug("vtableMethodsCount: %i", header->vtableMethodsCount);
-    logger.debug("interfaceOffsetsOffset: %i", header->interfaceOffsetsOffset);
-    logger.debug("interfaceOffsetsCount: %i", header->interfaceOffsetsCount);
-    logger.debug("typeDefinitionsOffset: %i", header->typeDefinitionsOffset);
-    logger.debug("typeDefinitionsCount: %i", header->typeDefinitionsCount);
-    logger.debug("imagesOffset: %i", header->imagesOffset);
-    logger.debug("imagesCount: %i", header->imagesCount);
-    logger.debug("assembliesOffset: %i", header->assembliesOffset);
-    logger.debug("assembliesCount: %i", header->assembliesCount);
-    logger.debug("metadataUsageListsOffset: %i", header->metadataUsageListsOffset);
-    logger.debug("metadataUsageListsCount: %i", header->metadataUsageListsCount);
-    logger.debug("metadataUsagePairsOffset: %i", header->metadataUsagePairsOffset);
-    logger.debug("metadataUsagePairsCount: %i", header->metadataUsagePairsCount);
-    logger.debug("fieldRefsOffset: %i", header->fieldRefsOffset);
-    logger.debug("fieldRefsCount: %i", header->fieldRefsCount);
-    logger.debug("referencedAssembliesOffset: %i", header->referencedAssembliesOffset);
-    logger.debug("referencedAssembliesCount: %i", header->referencedAssembliesCount);
-    logger.debug("attributesInfoOffset: %i", header->attributesInfoOffset);
-    logger.debug("attributesInfoCount: %i", header->attributesInfoCount);
-    logger.debug("attributeTypesOffset: %i", header->attributeTypesOffset);
-    logger.debug("attributeTypesCount: %i", header->attributeTypesCount);
-    logger.debug("unresolvedVirtualCallParameterTypesOffset: %i", header->unresolvedVirtualCallParameterTypesOffset);
-    logger.debug("unresolvedVirtualCallParameterTypesCount: %i", header->unresolvedVirtualCallParameterTypesCount);
-    logger.debug("unresolvedVirtualCallParameterRangesOffset: %i", header->unresolvedVirtualCallParameterRangesOffset);
-    logger.debug("unresolvedVirtualCallParameterRangesCount: %i", header->unresolvedVirtualCallParameterRangesCount);
-    logger.debug("windowsRuntimeTypeNamesOffset: %i", header->windowsRuntimeTypeNamesOffset);
-    logger.debug("windowsRuntimeTypeNamesSize: %i", header->windowsRuntimeTypeNamesSize);
-    logger.debug("exportedTypeDefinitionsOffset: %i", header->exportedTypeDefinitionsOffset);
-    logger.debug("exportedTypeDefinitionsCount: %i", header->exportedTypeDefinitionsCount);
+void MDebugLog::LogMetadataHeader(const Il2CppGlobalMetadataHeader *header) {
+    auto &logger = MLogger;
+    logger.debug("sanity: {}", header->sanity);
+    logger.debug("version: {}", header->version);
+#define LOG_SECTION(name)                                                      \
+    logger.debug(#name ": offset {}, size {}, count {}", header->name.offset,  \
+                 header->name.size, header->name.count)
+    LOG_SECTION(stringLiterals);
+    LOG_SECTION(stringLiteralData);
+    LOG_SECTION(strings);
+    LOG_SECTION(events);
+    LOG_SECTION(properties);
+    LOG_SECTION(methods);
+    LOG_SECTION(parameterDefaultValues);
+    LOG_SECTION(fieldDefaultValues);
+    LOG_SECTION(fieldAndParameterDefaultValueData);
+    LOG_SECTION(fieldMarshaledSizes);
+    LOG_SECTION(parameters);
+    LOG_SECTION(fields);
+    LOG_SECTION(genericParameters);
+    LOG_SECTION(genericParameterConstraints);
+    LOG_SECTION(genericContainers);
+    LOG_SECTION(nestedTypes);
+    LOG_SECTION(interfaces);
+    LOG_SECTION(vtableMethods);
+    LOG_SECTION(interfaceOffsets);
+    LOG_SECTION(typeDefinitions);
+    LOG_SECTION(images);
+    LOG_SECTION(assemblies);
+    LOG_SECTION(fieldRefs);
+    LOG_SECTION(referencedAssemblies);
+    LOG_SECTION(attributeData);
+    LOG_SECTION(attributeDataRanges);
+    LOG_SECTION(unresolvedIndirectCallParameterTypes);
+    LOG_SECTION(unresolvedIndirectCallParameterRanges);
+    LOG_SECTION(windowsRuntimeTypeNames);
+    LOG_SECTION(windowsRuntimeStrings);
+    LOG_SECTION(exportedTypeDefinitions);
+#undef LOG_SECTION
 }

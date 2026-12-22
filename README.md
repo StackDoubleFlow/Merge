@@ -8,8 +8,15 @@ This library is released to [QPM](https://github.com/sc2ad/QuestPackageManager).
 Simply add and restore the dependency like so:
 
 ```bash
-qpm dependency add "merge"
-qpm restore
+qpm2 dependency add merge
+qpm2 restore
+```
+
+## Building
+
+```bash
+qpm2 restore
+qpm2 s build
 ```
 
 ## Platform Support

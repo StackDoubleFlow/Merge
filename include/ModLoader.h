@@ -1,7 +1,6 @@
 #pragma once
 #include "CodeGenModuleBuilder.h"
 #include "MetadataBuilder.h"
-#include "ModReader.h"
 #include "TokenGenerator.h"
 
 struct Il2CppCodeRegistration;
@@ -22,17 +21,17 @@ public:
 
 private:
     static bool initialized;
-    static std::vector<RawMod> rawMods;
 
 public:
     static MetadataBuilder metadataBuilder;
     static std::vector<Il2CppType *> addedTypes;
     static std::vector<InvokerMethod> addedInvokers;
-    static std::vector<CustomAttributesCacheGenerator> addedCACacheGenerators;
+    static std::vector<Il2CppGenericClass *> addedGenericClasses;
+    static std::vector<Il2CppGenericInst *> addedGenericInsts;
     static std::unordered_map<ImageIndex, CodeGenModuleBuilder>
         addedCodeGenModules;
     static std::unordered_map<ImageIndex, TokenGenerator> tokenGenerators;
-    
+
     // Il2CppCodeRegistration.cpp
     static const Il2CppMetadataRegistration *g_MetadataRegistration;
     static const Il2CppCodeRegistration *g_CodeRegistration;

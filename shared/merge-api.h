@@ -2,6 +2,7 @@
 
 #include "il2cpp-class-internals.h"
 #include "il2cpp-metadata.h"
+#include "vm/GlobalMetadataFileInternals.h"
 #include <span>
 #include <string_view>
 #include <unordered_map>
@@ -62,8 +63,8 @@ enum struct AttributeTarget {
 struct MergeCustomAttributeTarget {
     AttributeTarget targetType;
     uint32_t targetIdx;
-    CustomAttributesCacheGenerator generator;
-    std::span<TypeIndex> attributes;
+    // ask stack about this if you need it
+    std::span<uint8_t> data;
 };
 
 /// Initialize Merge and its API. Call this before anything else.
@@ -87,6 +88,15 @@ TypeIndex CreateSZArrayType(TypeIndex elementType);
 TypeIndex CreatePointerType(TypeIndex type);
 
 /**
+ * Creates an instantiation of a generic type definition
+ *
+ * @param genericType The generic type definition to instantiate
+ * @param typeArgs The types to assign to the generic parameters
+ */
+TypeIndex CreateGenericInst(TypeDefinitionIndex genericTypeDef,
+                            std::span<TypeIndex> typeArgs);
+
+/**
  * Creates an assembly and adds it to the metadata.
  *
  * You must link an image to this assembly with `CreateImage`
@@ -105,7 +115,8 @@ AssemblyIndex CreateAssembly(std::string_view name);
 AssemblyIndex FindAssemblyIndex(std::string_view name);
 
 /**
- * Gets an existing assembly definition from the metadata at the specified index.
+ * Gets an existing assembly definition from the metadata at the specified
+ * index.
  *
  * @param idx The index of the assembly definition.
  * @return A pointer to the assembly definition.

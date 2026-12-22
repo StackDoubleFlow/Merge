@@ -1,7 +1,7 @@
 #include "merge-api.h"
 #include "Logger.h"
 #include "ModLoader.h"
-#include "beatsaber-hook/shared/utils/utils.h"
+#include "beatsaber-hook/utils.hpp"
 
 namespace Merge::API {
 
@@ -24,6 +24,44 @@ TypeIndex CreatePointerType(TypeIndex type) {
     addedType.data.type = ModLoader::GetType(type);
     addedType.attrs = 0;
     addedType.type = IL2CPP_TYPE_PTR;
+    addedType.byref = false;
+    ModLoader::addedTypes.push_back(new Il2CppType(addedType));
+    return typeIdx;
+}
+
+TypeIndex CreateGenericInst(TypeDefinitionIndex genericTypeDefIdx,
+                            std::span<TypeIndex> typeArgs) {
+    Il2CppTypeDefinition *genericTypeDef = GetTypeDefinition(genericTypeDefIdx);
+    const Il2CppType *genericType =
+        ModLoader::GetType(genericTypeDef->byvalTypeIndex);
+
+    // Check to see if the type def is actually generic
+    CRASH_UNLESS(genericTypeDef->genericContainerIndex != -1);
+    Il2CppGenericContainer *genericContainer =
+        &ModLoader::metadataBuilder
+             .genericContainers[genericTypeDef->genericContainerIndex];
+    // Check to see if the number of generic args is correct
+    CRASH_UNLESS(genericContainer->type_argc == typeArgs.size());
+
+    Il2CppGenericInst *genericInst = new Il2CppGenericInst();
+    genericInst->type_argc = typeArgs.size();
+    genericInst->type_argv = new const Il2CppType *[typeArgs.size()];
+    for (size_t i = 0; i < typeArgs.size(); i++) {
+        genericInst->type_argv[i] = ModLoader::GetType(typeArgs[i]);
+    }
+    // TODO: Don't added duplicates
+    ModLoader::addedGenericInsts.push_back(genericInst);
+
+    Il2CppGenericClass *genericClass = new Il2CppGenericClass();
+    genericClass->type = genericType;
+    genericClass->context.class_inst = genericInst;
+    ModLoader::addedGenericClasses.push_back(genericClass);
+
+    TypeIndex typeIdx = ModLoader::GetTypesCount();
+    Il2CppType addedType;
+    addedType.data.generic_class = genericClass;
+    addedType.attrs = 0;
+    addedType.type = IL2CPP_TYPE_GENERICINST;
     addedType.byref = false;
     ModLoader::addedTypes.push_back(new Il2CppType(addedType));
     return typeIdx;
@@ -53,7 +91,8 @@ AssemblyIndex FindAssemblyIndex(std::string_view name) {
 
     for (AssemblyIndex i = 0; i < builder.assemblies.size(); i++) {
         Il2CppAssemblyDefinition &assembly = builder.assemblies[i];
-        std::string_view assemblyName = &builder.string[assembly.aname.nameIndex];
+        std::string_view assemblyName =
+            &builder.string[assembly.aname.nameIndex];
         if (name == assemblyName) {
             return i;
         }
@@ -102,9 +141,9 @@ namespace {
 TypeDefinitionIndex GetInheritingDefinition(TypeIndex idx) {
     const Il2CppType *type = ModLoader::GetType(idx);
     if (type->type == IL2CPP_TYPE_GENERICINST) {
-        return type->data.generic_class->typeDefinitionIndex;
+        return type->data.generic_class->type->data.__klassIndex;
     } else {
-        return type->data.klassIndex;
+        return type->data.__klassIndex;
     }
 }
 
@@ -118,17 +157,13 @@ Il2CppTypeDefinition CreateType(ImageIndex image,
     typeDef.namespaceIndex = builder.AppendString(type.namespaze.data());
     typeDef.byvalTypeIndex = ModLoader::GetTypesCount();
     Il2CppType addedType;
-    addedType.data.klassIndex = idx;
+    addedType.data.__klassIndex = idx;
     addedType.attrs = 0;
     addedType.type = type.typeEnum;
     addedType.byref = false;
     ModLoader::addedTypes.push_back(new Il2CppType(addedType));
-    typeDef.byrefTypeIndex = ModLoader::GetTypesCount();
-    addedType.byref = true;
-    ModLoader::addedTypes.push_back(new Il2CppType(addedType));
     typeDef.declaringTypeIndex = -1;
     typeDef.parentIndex = type.parent;
-    typeDef.elementTypeIndex = -1;
     // TODO: Generics
     typeDef.genericContainerIndex = -1;
     typeDef.flags = type.attrs;
@@ -153,8 +188,7 @@ Il2CppTypeDefinition CreateType(ImageIndex image,
 
     typeDef.interfacesStart = builder.interfaces.size();
     // Copy interfaces of parent
-    MLogger::GetLogger().debug("Parent interfaces count: %i",
-                               parentDef.interfaces_count);
+    MLogger.debug("Parent interfaces count: {}", parentDef.interfaces_count);
     builder.interfaces.insert(
         builder.interfaces.end(),
         builder.interfaces.begin() + parentDef.interfacesStart,
@@ -192,8 +226,8 @@ Il2CppTypeDefinition CreateType(ImageIndex image,
             builder.typeDefinitions[GetInheritingDefinition(interfaceidx)];
         for (uint16_t i = 0; i < interfaceDef.method_count; i++) {
             auto &method = builder.methods[interfaceDef.methodStart];
-            MLogger::GetLogger().debug("Placing method with slot %i at slot %i",
-                                       method.slot, i);
+            MLogger.debug("Placing method with slot {} at slot {}", method.slot,
+                          i);
             // vtable should be populated later with a call to
             // SetMethodOverrides
             builder.vtableMethods.push_back(-1);
@@ -211,14 +245,14 @@ static ImageIndex lastCreateTypesImage = -1;
 TypeDefinitionIndex CreateTypes(ImageIndex image,
                                 std::span<MergeTypeDefinition> types) {
     lastCreateTypesImage = image;
-    auto logger = MLogger::GetLogger().WithContext("Merge::API::CreateTypes");
+    auto logger = Paper::ConstLoggerContext("Merge (Merge::API::CreateTypes)");
     MetadataBuilder &builder = ModLoader::metadataBuilder;
 
     TypeDefinitionIndex startIdx = builder.typeDefinitions.size();
     for (auto &type : types) {
         Il2CppTypeDefinition typeDef = CreateType(image, type);
         logger.debug(
-            "Creating type %s.%s, interfaces count: %hi, vtable size: %hi",
+            "Creating type {}.{}, interfaces count: {}, vtable size: {}",
             type.namespaze.data(), type.name.data(), typeDef.interfaces_count,
             typeDef.vtable_count);
         builder.typeDefinitions.push_back(typeDef);
@@ -231,7 +265,7 @@ TypeDefinitionIndex CreateTypes(ImageIndex image,
 }
 
 TypeDefinitionIndex AppendTypes(std::span<MergeTypeDefinition> types) {
-    auto logger = MLogger::GetLogger().WithContext("Merge::API::AppendTypes");
+    auto logger = Paper::ConstLoggerContext("Merge (Merge::API::AppendTypes)");
     MetadataBuilder &builder = ModLoader::metadataBuilder;
 
     ImageIndex image = lastCreateTypesImage;
@@ -244,7 +278,7 @@ TypeDefinitionIndex AppendTypes(std::span<MergeTypeDefinition> types) {
     for (auto &type : types) {
         Il2CppTypeDefinition typeDef = CreateType(image, type);
         logger.debug(
-            "Appending type %s.%s, interfaces count: %hi, vtable size: %hi",
+            "Appending type {}.{}, interfaces count: {}, vtable size: {}",
             type.namespaze.data(), type.name.data(), typeDef.interfaces_count,
             typeDef.vtable_count);
         builder.typeDefinitions.push_back(typeDef);
@@ -271,7 +305,8 @@ Il2CppTypeDefinition *GetTypeDefinition(TypeDefinitionIndex idx) {
 
 MethodIndex CreateMethods(ImageIndex image, TypeDefinitionIndex type,
                           std::span<MergeMethodDefinition> methods) {
-    auto logger = MLogger::GetLogger().WithContext("Merge::API::CreateMethods");
+    auto logger =
+        Paper::ConstLoggerContext("Merge (Merge::API::CreateMethods)");
     MetadataBuilder &builder = ModLoader::metadataBuilder;
     CodeGenModuleBuilder &moduleBuilder =
         ModLoader::addedCodeGenModules.at(image);
@@ -312,7 +347,7 @@ MethodIndex CreateMethods(ImageIndex image, TypeDefinitionIndex type,
         builder.methods.push_back(methodDef);
         int32_t invokerIdx = ModLoader::GetInvokersCount();
         ModLoader::addedInvokers.push_back(method.invoker);
-        logger.debug("Adding method %s, RID: %i", method.name.data(), rid);
+        logger.debug("Adding method {}, RID: {}", method.name.data(), rid);
         moduleBuilder.AppendMethod(method.methodPointer, invokerIdx);
 
         Il2CppTypeDefinition &typeDef = builder.typeDefinitions[type];
@@ -415,19 +450,19 @@ bool RecursiveCheckParents(TypeDefinitionIndex typeIdx,
 void SetMethodOverrides(TypeDefinitionIndex typeIdx,
                         const OverridesMap &overrides) {
     auto logger =
-        MLogger::GetLogger().WithContext("Merge::API::SetMethodOverrides");
+        Paper::ConstLoggerContext("Merge (Merge::API::SetMethodOverrides)");
     MetadataBuilder &builder = ModLoader::metadataBuilder;
     Il2CppTypeDefinition &type = builder.typeDefinitions[typeIdx];
     for (auto &[oMethodIdx, vMethodIdx] : overrides) {
         auto &oMethod = builder.methods[oMethodIdx];
         if (oMethod.declaringType != typeIdx) {
-            logger.error("Overriding method %i does not belong to type %i",
+            logger.error("Overriding method {} does not belong to type {}",
                          oMethodIdx, typeIdx);
             SAFE_ABORT();
         }
         auto &vMethod = builder.methods[vMethodIdx];
         if (static_cast<int16_t>(vMethod.slot) == -1) {
-            logger.error("Tried to override non-virtual method %i", vMethodIdx);
+            logger.error("Tried to override non-virtual method {}", vMethodIdx);
             SAFE_ABORT();
         }
         // Check if vMethod exists in vtable interfaces offsets
@@ -447,7 +482,7 @@ void SetMethodOverrides(TypeDefinitionIndex typeIdx,
             // Method is in a parent type
             slot = vMethod.slot;
         } else {
-            logger.error("Could not find vMethod %i in parents or interfaces",
+            logger.error("Could not find vMethod {} in parents or interfaces",
                          vMethodIdx);
             SAFE_ABORT();
         }
@@ -460,8 +495,8 @@ void SetMethodOverrides(TypeDefinitionIndex typeIdx,
 
 namespace {
 
-bool CARangeTokenComparer(Il2CppCustomAttributeTypeRange a,
-                          Il2CppCustomAttributeTypeRange b) {
+bool CARangeTokenComparer(Il2CppCustomAttributeDataRange a,
+                          Il2CppCustomAttributeDataRange b) {
     return a.token < b.token;
 }
 
@@ -472,46 +507,43 @@ void SetCustomAttributes(ImageIndex imageIdx,
     MetadataBuilder &builder = ModLoader::metadataBuilder;
 
     Il2CppImageDefinition &image = builder.images[imageIdx];
-    image.customAttributeStart = builder.attributesInfo.size();
+    image.customAttributeStart = builder.attributeDataRange.size();
     image.customAttributeCount = targets.size();
 
     for (MergeCustomAttributeTarget &caTarget : targets) {
-        Il2CppCustomAttributeTypeRange typeRange;
-        typeRange.start = builder.attributeTypes.size();
-        typeRange.count = caTarget.attributes.size();
+        Il2CppCustomAttributeDataRange dataRange;
+        dataRange.startOffset = builder.attributeData.size();
         switch (caTarget.targetType) {
         case AttributeTarget::Type:
-            typeRange.token = builder.typeDefinitions[caTarget.targetIdx].token;
+            dataRange.token = builder.typeDefinitions[caTarget.targetIdx].token;
         case AttributeTarget::Method:
-            typeRange.token = builder.methods[caTarget.targetIdx].token;
+            dataRange.token = builder.methods[caTarget.targetIdx].token;
         case AttributeTarget::Property:
-            typeRange.token = builder.properties[caTarget.targetIdx].token;
+            dataRange.token = builder.properties[caTarget.targetIdx].token;
         case AttributeTarget::Field:
-            typeRange.token = builder.fields[caTarget.targetIdx].token;
+            dataRange.token = builder.fields[caTarget.targetIdx].token;
         case AttributeTarget::Parameter:
-            typeRange.token = builder.parameters[caTarget.targetIdx].token;
+            dataRange.token = builder.parameters[caTarget.targetIdx].token;
         case AttributeTarget::Assembly:
-            typeRange.token = builder.assemblies[caTarget.targetIdx].token;
+            dataRange.token = builder.assemblies[caTarget.targetIdx].token;
         case AttributeTarget::Event:
-            typeRange.token = builder.events[caTarget.targetIdx].token;
+            dataRange.token = builder.events[caTarget.targetIdx].token;
         }
-        for (CustomAttributeIndex caIdx : caTarget.attributes) {
-            builder.attributeTypes.push_back(caIdx);
-        }
-        builder.attributesInfo.push_back(typeRange);
-        ModLoader::addedCACacheGenerators.push_back(caTarget.generator);
+        builder.attributeData.insert(builder.attributeData.end(),
+                                     caTarget.data.begin(),
+                                     caTarget.data.end());
+        builder.attributeDataRange.push_back(dataRange);
     }
 
     // Sort by token for bsearch
-    std::sort(builder.attributesInfo.begin() + image.customAttributeStart,
-              builder.attributesInfo.begin() + image.customAttributeStart +
+    std::sort(builder.attributeDataRange.begin() + image.customAttributeStart,
+              builder.attributeDataRange.begin() + image.customAttributeStart +
                   image.customAttributeCount,
               CARangeTokenComparer);
 }
 
 void OffsetSize(TypeDefinitionIndex type, int32_t sizeOffset) {
-    MLogger::GetLogger().debug("Adding size %i to type definition idx %i",
-                               sizeOffset, type);
+    MLogger.debug("Adding size {} to type definition idx {}", sizeOffset, type);
     auto itr = ModLoader::sizeOffsets.find(type);
     if (itr != ModLoader::sizeOffsets.end()) {
         itr->second += sizeOffset;
