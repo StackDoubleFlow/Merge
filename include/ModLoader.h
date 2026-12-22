@@ -15,6 +15,9 @@ public:
                           Il2CppMetadataRegistration *&metadataRegistration,
                           Il2CppCodeGenOptions *&codeGenOptions);
     static const Il2CppType *GetType(TypeIndex idx);
+    /// The definition of a class or value type, or of the generic type that a
+    /// generic instance is made from.
+    static TypeDefinitionIndex GetTypeDefinitionIndex(TypeIndex idx);
     static int GetTypesCount();
     static int GetInvokersCount();
     static void *CreateNewMetadata();
@@ -38,4 +41,6 @@ public:
     static const Il2CppCodeGenOptions *s_Il2CppCodeGenOptions;
 
     static std::unordered_map<TypeDefinitionIndex, int32_t> sizeOffsets;
+    /// Type definitions before any were added.
+    static size_t baseTypeDefinitionsCount;
 };

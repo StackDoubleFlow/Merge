@@ -21,7 +21,7 @@ qpm2 s build
 
 ## Platform Support
 
-Merge is intended to be used for IL2CPP 24.5 (Unity 2019.4.21-2019.4.x) on AArch64. Functionalily on other platforms is not guaranteed. 
+Merge supports il2cpp metadata v39 (Unity 6) on AArch64.
 
 ## Example
 

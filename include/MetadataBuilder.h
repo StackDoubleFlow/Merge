@@ -3,6 +3,8 @@
 #include "il2cpp-class-internals.h"
 // #include "il2cpp-metadata.h"
 // #include "il2cpp-runtime-metadata.h"
+#include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -20,13 +22,17 @@ struct PairHash {
 
 class MetadataBuilder {
 public:
-    void Initialize(const void *baseMetadata);
+    /// `typesCount`: the size of the types table in the unmodified
+    /// Il2CppMetadataRegistration, which the size of its indices depends on.
+    void Initialize(const void *baseMetadata, int32_t typesCount);
     void AppendMetadata(const void *metadata, std::string_view assemblyName,
                         int typeOffset);
     StringIndex AppendString(const char *str);
     std::optional<TypeDefinitionIndex>
     FindTypeDefinition(const char *namespaze, const char *name);
-    void *Finish();
+    void AddTypeDefinition(const Il2CppTypeDefinition &type);
+    /// `typesCount`: as in Initialize, but with the added types.
+    void *Finish(int32_t typesCount);
 
 private:
     TypeDefinitionIndex RedirectTypeDefinition(

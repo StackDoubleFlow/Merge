@@ -2,17 +2,12 @@
 #include "Logger.h"
 #include "MetadataBuilder.h"
 #include "ModReader.h"
+#include "TypeLayout.h"
 #include <set>
 #include "XRefHelper.h"
 #include "beatsaber-hook/api.hpp"
 #define IL2CPP_FUNC_VISIBILITY public
 #include "beatsaber-hook/hooking.hpp"
-
-template <typename T>
-static T MetadataSection(const void *metadata, size_t sectionOffset) {
-    return reinterpret_cast<T>(reinterpret_cast<const uint8_t *>(metadata) +
-                               sectionOffset);
-}
 
 MAKE_HOOK(MetadataCache_Register, (nullptr), void,
           Il2CppCodeRegistration *codeRegistration,
@@ -33,37 +28,6 @@ MAKE_HOOK(MetadataLoader_LoadMetadataFile, (nullptr), void *,
     return ModLoader::CreateNewMetadata();
 }
 
-MAKE_HOOK(SetupFieldsLocked, (nullptr), void, Il2CppClass *klass, void *lock) {
-    bool sizeInited = klass->size_inited;
-
-    SetupFieldsLocked(klass, lock);
-
-    const Il2CppTypeDefinition *typeDefinition =
-        reinterpret_cast<const Il2CppTypeDefinition *>(
-            klass->typeMetadataHandle);
-    if (sizeInited && typeDefinition) {
-        return;
-    }
-    i2c::functions::CheckS_GlobalMetadata();
-
-    auto *metadata =
-        static_cast<const char *>(i2c::functions::s_GlobalMetadata);
-    size_t sectionOffset =
-        i2c::functions::s_GlobalMetadataHeader->typeDefinitions.offset;
-
-    auto *typeDefinitions =
-        MetadataSection<const Il2CppTypeDefinition *>(metadata, sectionOffset);
-
-    ptrdiff_t diff = typeDefinition - typeDefinitions;
-    auto idx = static_cast<TypeDefinitionIndex>(diff);
-
-    auto itr = ModLoader::sizeOffsets.find(idx);
-    if (itr != ModLoader::sizeOffsets.end()) {
-        klass->actualSize += itr->second;
-        klass->instance_size += itr->second;
-    }
-}
-
 bool ModLoader::initialized;
 
 MetadataBuilder ModLoader::metadataBuilder;
@@ -80,6 +44,7 @@ const Il2CppCodeRegistration *ModLoader::g_CodeRegistration;
 const Il2CppCodeGenOptions *ModLoader::s_Il2CppCodeGenOptions;
 
 std::unordered_map<TypeDefinitionIndex, int32_t> ModLoader::sizeOffsets;
+size_t ModLoader::baseTypeDefinitionsCount;
 
 void ModLoader::Initialize() {
     if (initialized)
@@ -124,25 +89,15 @@ void ModLoader::Initialize() {
     void *baseMetadata = ModReader::ReadBaseMetadata();
     MLogger.debug("ModLoader::Initialize with baseMetadata at {}",
                   baseMetadata);
-    metadataBuilder.Initialize(baseMetadata);
-
-    xref.Init(reinterpret_cast<const void *>(i2c::functions::object_new));
-    // Object::New
-    xref.bl();
-    // Object::NewAllocSpecific
-    xref.b();
-    // Class::Init
-    xref.bl();
-    // InitLocked
-    xref.bl<2>();
-    // SetupFieldsLocked
-    xref.bl<9>();
-    INSTALL_HOOK(logger, SetupFieldsLocked, xref.hookable());
+    metadataBuilder.Initialize(baseMetadata, g_MetadataRegistration->typesCount);
+    baseTypeDefinitionsCount = metadataBuilder.typeDefinitions.size();
 
     initialized = true;
 }
 
-void *ModLoader::CreateNewMetadata() { return metadataBuilder.Finish(); }
+void *ModLoader::CreateNewMetadata() {
+    return metadataBuilder.Finish(GetTypesCount());
+}
 
 int ModLoader::GetTypesCount() {
     return g_MetadataRegistration->typesCount + addedTypes.size();
@@ -162,6 +117,14 @@ const Il2CppType *ModLoader::GetType(TypeIndex idx) {
     }
 }
 
+TypeDefinitionIndex ModLoader::GetTypeDefinitionIndex(TypeIndex idx) {
+    const Il2CppType *type = GetType(idx);
+    if (type->type == IL2CPP_TYPE_GENERICINST) {
+        type = type->data.generic_class->type;
+    }
+    return type->data.__klassIndex;
+}
+
 #define VECTORIFY(type, vecName, arr)                                          \
     std::vector<type> vecName(arr, arr + arr##Count);
 
@@ -169,6 +132,11 @@ void ModLoader::FixupCodeRegistration(
     Il2CppCodeRegistration *&codeRegistration,
     Il2CppMetadataRegistration *&metadataRegistration,
     Il2CppCodeGenOptions *&codeGenOptions) {
+    // Change copies: the originals are the base that GetType and the counts
+    // refer to, and may be in read-only memory.
+    codeRegistration = new Il2CppCodeRegistration(*codeRegistration);
+    metadataRegistration =
+        new Il2CppMetadataRegistration(*metadataRegistration);
 
     // codeRegistration->codeGenModules
     VECTORIFY(const Il2CppCodeGenModule *, codeGenModules,
@@ -229,4 +197,12 @@ void ModLoader::FixupCodeRegistration(
     std::copy(genericInsts.begin(), genericInsts.end(), newGenericInsts);
     metadataRegistration->genericInsts = newGenericInsts;
     metadataRegistration->genericInstsCount = genericInsts.size();
+
+    // il2cpp keeps the registration: never freed
+    auto &layout =
+        *new TypeLayoutTables(TypeLayoutTables::Build(*metadataRegistration));
+    metadataRegistration->typeDefinitionsSizes = layout.sizes.data();
+    metadataRegistration->typeDefinitionsSizesCount = layout.sizes.size();
+    metadataRegistration->fieldOffsets = layout.fieldOffsets.data();
+    metadataRegistration->fieldOffsetsCount = layout.fieldOffsets.size();
 }

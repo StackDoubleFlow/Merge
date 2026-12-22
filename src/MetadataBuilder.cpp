@@ -1,4 +1,5 @@
 #include "MetadataBuilder.h"
+#include "MetadataSerialization.h"
 #include "beatsaber-hook/utils.hpp"
 #include "Logger.h"
 
@@ -7,51 +8,61 @@ static T MetadataOffset(const void* metadata, size_t sectionOffset, size_t itemI
     return reinterpret_cast<T>(reinterpret_cast<const uint8_t*>(metadata) + sectionOffset) + itemIndex;
 }
 
-// v39 headers describe sections as {offset, size, count} structs instead of
-// the old offset/size field pairs, and count is a record count, so no
-// sizeof division is needed anymore.
-#define APPEND_BASE(vec, section) \
-    for (int32_t i = 0; i < header->section.count; i++) { \
-        vec.push_back( \
-            *MetadataOffset<const decltype(vec)::value_type*>(baseMetadata, header->section.offset, i)); \
-    }
+using namespace MetadataSerialization;
 
-void MetadataBuilder::Initialize(const void *baseMetadata) {
+// Every section of the file: the vector, its name in the header, and how one
+// record is stored (see MetadataSerialization.h). In file order.
+#define METADATA_SECTIONS(X) \
+    X(stringLiteral, stringLiterals, Il2CppStringLiteral) \
+    X(stringLiteralData, stringLiteralData, char) \
+    X(string, strings, char) \
+    X(events, events, Il2CppEventDefinition) \
+    X(properties, properties, Il2CppPropertyDefinition) \
+    X(methods, methods, Il2CppMethodDefinition) \
+    X(parameterDefaultValues, parameterDefaultValues, Il2CppParameterDefaultValue) \
+    X(fieldDefaultValues, fieldDefaultValues, Il2CppFieldDefaultValue) \
+    X(fieldAndParameterDefaultValueData, fieldAndParameterDefaultValueData, uint8_t) \
+    X(fieldMarshaledSizes, fieldMarshaledSizes, Il2CppFieldMarshaledSize) \
+    X(parameters, parameters, Il2CppParameterDefinition) \
+    X(fields, fields, Il2CppFieldDefinition) \
+    X(genericParameters, genericParameters, Il2CppGenericParameter) \
+    X(genericParameterConstraints, genericParameterConstraints, TypeIndexRecord) \
+    X(genericContainers, genericContainers, Il2CppGenericContainer) \
+    X(nestedTypes, nestedTypes, TypeDefinitionIndex) \
+    X(interfaces, interfaces, TypeIndexRecord) \
+    X(vtableMethods, vtableMethods, EncodedMethodIndex) \
+    X(interfaceOffsets, interfaceOffsets, Il2CppInterfaceOffsetPair) \
+    X(typeDefinitions, typeDefinitions, Il2CppTypeDefinition) \
+    X(images, images, Il2CppImageDefinition) \
+    X(assemblies, assemblies, Il2CppAssemblyDefinition) \
+    X(fieldRefs, fieldRefs, Il2CppFieldRef) \
+    X(referencedAssemblies, referencedAssemblies, int32_t) \
+    X(attributeData, attributeData, uint8_t) \
+    X(attributeDataRange, attributeDataRanges, Il2CppCustomAttributeDataRange) \
+    X(unresolvedIndirectCallParameterTypes, unresolvedIndirectCallParameterTypes, TypeIndexRecord) \
+    X(unresolvedIndirectCallParameterRanges, unresolvedIndirectCallParameterRanges, Il2CppMetadataRange) \
+    X(windowsRuntimeTypeNames, windowsRuntimeTypeNames, Il2CppWindowsRuntimeTypeNamePair) \
+    X(windowsRuntimeStrings, windowsRuntimeStrings, char) \
+    X(exportedTypeDefinitions, exportedTypeDefinitions, TypeDefinitionIndex)
+
+void MetadataBuilder::Initialize(const void *baseMetadata, int32_t typesCount) {
     auto *header = static_cast<const Il2CppGlobalMetadataHeader *>(baseMetadata);
     CRASH_UNLESS(header->sanity == 0xFAB11BAF);
     CRASH_UNLESS(header->version == 39);
 
-    APPEND_BASE(stringLiteral, stringLiterals)
-    APPEND_BASE(stringLiteralData, stringLiteralData)
-    APPEND_BASE(string, strings)
-    APPEND_BASE(events, events)
-    APPEND_BASE(properties, properties)
-    APPEND_BASE(methods, methods)
-    APPEND_BASE(parameterDefaultValues, parameterDefaultValues)
-    APPEND_BASE(fieldDefaultValues, fieldDefaultValues)
-    APPEND_BASE(fieldAndParameterDefaultValueData, fieldAndParameterDefaultValueData)
-    APPEND_BASE(fieldMarshaledSizes, fieldMarshaledSizes)
-    APPEND_BASE(parameters, parameters)
-    APPEND_BASE(fields, fields)
-    APPEND_BASE(genericParameters, genericParameters)
-    APPEND_BASE(genericParameterConstraints, genericParameterConstraints)
-    APPEND_BASE(genericContainers, genericContainers)
-    APPEND_BASE(nestedTypes, nestedTypes)
-    APPEND_BASE(interfaces, interfaces)
-    APPEND_BASE(vtableMethods, vtableMethods)
-    APPEND_BASE(interfaceOffsets, interfaceOffsets)
-    APPEND_BASE(typeDefinitions, typeDefinitions)
-    APPEND_BASE(images, images)
-    APPEND_BASE(assemblies, assemblies)
-    APPEND_BASE(fieldRefs, fieldRefs)
-    APPEND_BASE(referencedAssemblies, referencedAssemblies)
-    APPEND_BASE(attributeData, attributeData)
-    APPEND_BASE(attributeDataRange, attributeDataRanges);
-    APPEND_BASE(unresolvedIndirectCallParameterTypes, unresolvedIndirectCallParameterTypes)
-    APPEND_BASE(unresolvedIndirectCallParameterRanges, unresolvedIndirectCallParameterRanges)
-    APPEND_BASE(windowsRuntimeTypeNames, windowsRuntimeTypeNames);
-    APPEND_BASE(windowsRuntimeStrings, windowsRuntimeStrings);
-    APPEND_BASE(exportedTypeDefinitions, exportedTypeDefinitions)
+    const IndexSizes sizes{
+        IndexSizes::For(typesCount),
+        IndexSizes::For(header->typeDefinitions.count),
+        IndexSizes::For(header->genericContainers.count),
+        IndexSizes::For(header->parameters.count),
+    };
+#define READ_SECTION(vec, section, Record) \
+    if (!ReadSection<Record>(baseMetadata, header->section, sizes, vec)) { \
+        SAFE_ABORT("Metadata section " #section " has an unexpected size: {} bytes for {} records", \
+                   header->section.size, header->section.count); \
+    }
+    METADATA_SECTIONS(READ_SECTION)
+#undef READ_SECTION
 
     for (size_t i = 0; i < typeDefinitions.size(); i++) {
         Il2CppTypeDefinition &type = typeDefinitions[i];
@@ -182,59 +193,33 @@ StringIndex MetadataBuilder::AppendString(const char *str) {
     return idx;
 }
 
-#define BUILD_METADATA(vec, section) \
-    newHeader->section.offset = i; \
-    newHeader->section.size = static_cast<int32_t>(vec.size() * sizeof(decltype(vec)::value_type)); \
-    newHeader->section.count = static_cast<int32_t>(vec.size()); \
-    for (auto &item : vec) { \
-        *(reinterpret_cast<decltype(vec)::value_type *>(reinterpret_cast<uint8_t *>(metadata) + i)) = item; \
-        i += sizeof(decltype(vec)::value_type); \
-    }
+void MetadataBuilder::AddTypeDefinition(const Il2CppTypeDefinition &type) {
+    typeNameMap.emplace(std::make_pair(&string[type.namespaceIndex], &string[type.nameIndex]), typeDefinitions.size());
+    typeDefinitions.push_back(type);
+}
 
-void *MetadataBuilder::Finish() {
-    // TODO: Calculate metadata size
-    // but for right now I'll just do 20mb
-    void *metadata = new char[20000000];
-    Il2CppGlobalMetadataHeader *newHeader = static_cast<Il2CppGlobalMetadataHeader *>(metadata);
-    newHeader->sanity = 0xFAB11BAF;
-    newHeader->version = 39;
+void *MetadataBuilder::Finish(int32_t typesCount) {
+    const IndexSizes sizes{
+        IndexSizes::For(typesCount),
+        IndexSizes::For(static_cast<int32_t>(typeDefinitions.size())),
+        IndexSizes::For(static_cast<int32_t>(genericContainers.size())),
+        IndexSizes::For(static_cast<int32_t>(parameters.size())),
+    };
+    Il2CppGlobalMetadataHeader header{};
+    header.sanity = 0xFAB11BAF;
+    header.version = 39;
 
-    int32_t i = sizeof(Il2CppGlobalMetadataHeader);
-    BUILD_METADATA(stringLiteral, stringLiterals)
-    BUILD_METADATA(stringLiteralData, stringLiteralData)
-    BUILD_METADATA(string, strings)
-    BUILD_METADATA(events, events)
-    BUILD_METADATA(properties, properties)
-    BUILD_METADATA(methods, methods)
-    BUILD_METADATA(parameterDefaultValues, parameterDefaultValues)
-    BUILD_METADATA(fieldDefaultValues, fieldDefaultValues)
-    BUILD_METADATA(fieldAndParameterDefaultValueData, fieldAndParameterDefaultValueData)
-    BUILD_METADATA(fieldMarshaledSizes, fieldMarshaledSizes)
-    BUILD_METADATA(parameters, parameters)
-    BUILD_METADATA(fields, fields)
-    BUILD_METADATA(genericParameters, genericParameters)
-    BUILD_METADATA(genericParameterConstraints, genericParameterConstraints)
-    BUILD_METADATA(genericContainers, genericContainers)
-    BUILD_METADATA(nestedTypes, nestedTypes)
-    BUILD_METADATA(interfaces, interfaces)
-    BUILD_METADATA(vtableMethods, vtableMethods)
-    BUILD_METADATA(interfaceOffsets, interfaceOffsets)
-    BUILD_METADATA(typeDefinitions, typeDefinitions)
-    BUILD_METADATA(images, images)
-    BUILD_METADATA(assemblies, assemblies)
-    BUILD_METADATA(fieldRefs, fieldRefs)
-    BUILD_METADATA(referencedAssemblies, referencedAssemblies)
-    BUILD_METADATA(attributeData, attributeData)
-    BUILD_METADATA(attributeDataRange, attributeDataRanges)
-    BUILD_METADATA(unresolvedIndirectCallParameterTypes, unresolvedIndirectCallParameterTypes)
-    BUILD_METADATA(unresolvedIndirectCallParameterRanges, unresolvedIndirectCallParameterRanges)
-    BUILD_METADATA(windowsRuntimeTypeNames, windowsRuntimeTypeNames)
-    BUILD_METADATA(windowsRuntimeStrings, windowsRuntimeStrings)
-    BUILD_METADATA(exportedTypeDefinitions, exportedTypeDefinitions)
-    
-    MLogger.debug("Built new metadata at {} with size {}", metadata, i);
+    // il2cpp keeps pointers into the metadata: never freed
+    auto &metadata = *new std::vector<uint8_t>(sizeof(header));
+#define WRITE_SECTION(vec, section, Record) \
+    header.section = WriteSection<Record>(metadata, sizes, vec);
+    METADATA_SECTIONS(WRITE_SECTION)
+#undef WRITE_SECTION
+    memcpy(metadata.data(), &header, sizeof(header));
 
-    return metadata;
+    MLogger.debug("Built new metadata at {} with size {}", fmt::ptr(metadata.data()), metadata.size());
+
+    return metadata.data();
 }
 
 std::optional<TypeDefinitionIndex> MetadataBuilder::FindTypeDefinition(const char *namespaze, const char *name) {
