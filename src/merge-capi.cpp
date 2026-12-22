@@ -63,13 +63,16 @@ MethodIndex merge_create_methods(ImageIndex image, TypeDefinitionIndex type,
                                  MergeMethodDefinition *methods,
                                  int32_t methodsCount) {
     std::vector<Merge::API::MergeMethodDefinition> vec;
+    // The definitions point into these
+    std::vector<std::vector<Merge::API::MergeParameterDefinition>> allParams(
+        methodsCount);
     for (int32_t i = 0; i < methodsCount; i++) {
         MergeMethodDefinition &cMethodDef = methods[i];
         Merge::API::MergeMethodDefinition methodDef;
         methodDef.name = cMethodDef.name;
-        std::vector<Merge::API::MergeParameterDefinition> params;
+        auto &params = allParams[i];
         for (int32_t j = 0; j < cMethodDef.parametersCount; j++) {
-            MergeParameterDefinition &cParamDef = cMethodDef.parameters[i];
+            MergeParameterDefinition &cParamDef = cMethodDef.parameters[j];
             Merge::API::MergeParameterDefinition paramDef;
             paramDef.name = cParamDef.name;
             paramDef.type = cParamDef.type;
@@ -137,10 +140,16 @@ void merge_set_method_overrides(TypeDefinitionIndex type,
 void merge_set_custom_attributes(ImageIndex image,
                                  MergeCustomAttributeTarget *targets,
                                  uint32_t targetsCount) {
-    auto span = std::span(
-        reinterpret_cast<Merge::API::MergeCustomAttributeTarget *>(targets),
-        targetsCount);
-    Merge::API::SetCustomAttributes(image, span);
+    std::vector<Merge::API::MergeCustomAttributeTarget> vec;
+    for (uint32_t i = 0; i < targetsCount; i++) {
+        MergeCustomAttributeTarget &cTarget = targets[i];
+        Merge::API::MergeCustomAttributeTarget target;
+        target.targetType = static_cast<Merge::API::AttributeTarget>(cTarget.targetType);
+        target.targetIdx = cTarget.targetIdx;
+        target.data = std::span(cTarget.data, cTarget.dataLength);
+        vec.push_back(target);
+    }
+    Merge::API::SetCustomAttributes(image, std::span(vec));
 }
 
 void merge_offset_size(TypeDefinitionIndex type, int32_t sizeOffset) {
