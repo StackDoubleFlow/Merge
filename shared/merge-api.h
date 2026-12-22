@@ -5,9 +5,14 @@
 #include "merge-export.h"
 #include "vm/GlobalMetadataFileInternals.h"
 #include <cstdint>
+#include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
+#include <variant>
+#include <vector>
 
 namespace Merge::API {
 
@@ -68,8 +73,31 @@ enum struct AttributeTarget {
 struct MergeCustomAttributeTarget {
     AttributeTarget targetType;
     uint32_t targetIdx;
-    // ask stack about this if you need it
+    // From EncodeCustomAttributes
     std::span<uint8_t> data;
+};
+
+/// A type as the value of an attribute argument: `typeof(T)`.
+struct MergeTypeOf {
+    TypeIndex type;
+};
+
+/// The value of an attribute argument.
+struct MergeAttributeValue {
+    std::variant<std::nullptr_t, bool, int64_t, double, std::string,
+                 MergeTypeOf, std::vector<MergeAttributeValue>>
+        value;
+    /// The C# type of the value. Only needed where the parameter does not say
+    /// it (`object`), or to choose between overloads.
+    std::optional<TypeIndex> type;
+};
+
+/// `[Type(arguments, Name = value)]`
+struct MergeCustomAttribute {
+    TypeIndex type;
+    std::vector<MergeAttributeValue> arguments;
+    /// Fields and properties to set, by name
+    std::vector<std::pair<std::string, MergeAttributeValue>> named;
 };
 
 /// Initialize Merge and its API. Call this before anything else.
@@ -291,6 +319,18 @@ MERGE_EXPORT void CreateVirtualSlot(MethodIndex method);
  * its own. Merge calls this when it builds the metadata; mods do not need to.
  */
 MERGE_EXPORT void InheritFinalizers();
+
+/**
+ * Encodes the custom attributes of one target the way il2cpp stores them.
+ *
+ * Chooses the constructor that fits the arguments best, and crashes if there is
+ * none, or if a named field or property does not exist.
+ *
+ * @param attributes All attributes of the target.
+ * @return The data for a MergeCustomAttributeTarget.
+ */
+MERGE_EXPORT std::vector<uint8_t>
+EncodeCustomAttributes(std::span<const MergeCustomAttribute> attributes);
 
 /**
  * Set all the custom attributes in an image.
