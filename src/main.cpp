@@ -1,7 +1,7 @@
 #include "Logger.h"
 #include "ModLoader.h"
 
-#include "scotland2/shared/modloader.h"
+#include "scotland2/loader.hpp"
 
 static modloader::ModInfo modInfo{MOD_ID, VERSION, 0};
 

@@ -2,9 +2,11 @@
 #include "Logger.h"
 #include "MetadataBuilder.h"
 #include "ModReader.h"
+#include <set>
 #include "XRefHelper.h"
+#include "beatsaber-hook/api.hpp"
 #define IL2CPP_FUNC_VISIBILITY public
-#include "beatsaber-hook/shared/utils/hooking.hpp"
+#include "beatsaber-hook/hooking.hpp"
 
 template <typename T>
 static T MetadataSection(const void *metadata, size_t sectionOffset) {
@@ -12,7 +14,7 @@ static T MetadataSection(const void *metadata, size_t sectionOffset) {
                                sectionOffset);
 }
 
-MAKE_HOOK(MetadataCache_Register, nullptr, void,
+MAKE_HOOK(MetadataCache_Register, (nullptr), void,
           Il2CppCodeRegistration *codeRegistration,
           Il2CppMetadataRegistration *metadataRegistration,
           Il2CppCodeGenOptions *codeGenOptions) {
@@ -25,13 +27,13 @@ MAKE_HOOK(MetadataCache_Register, nullptr, void,
                            codeGenOptions);
 }
 
-MAKE_HOOK(MetadataLoader_LoadMetadataFile, nullptr, void *,
+MAKE_HOOK(MetadataLoader_LoadMetadataFile, (nullptr), void *,
           const char *fileName) {
     MLogger.debug("MetadataLoader_LoadMetadataFile(\"{}\")", fileName);
     return ModLoader::CreateNewMetadata();
 }
 
-MAKE_HOOK(SetupFieldsLocked, nullptr, void, Il2CppClass *klass, void *lock) {
+MAKE_HOOK(SetupFieldsLocked, (nullptr), void, Il2CppClass *klass, void *lock) {
     bool sizeInited = klass->size_inited;
 
     SetupFieldsLocked(klass, lock);
@@ -42,12 +44,12 @@ MAKE_HOOK(SetupFieldsLocked, nullptr, void, Il2CppClass *klass, void *lock) {
     if (sizeInited && typeDefinition) {
         return;
     }
-    il2cpp_functions::CheckS_GlobalMetadata();
+    i2c::functions::CheckS_GlobalMetadata();
 
     auto *metadata =
-        static_cast<const char *>(il2cpp_functions::s_GlobalMetadata);
+        static_cast<const char *>(i2c::functions::s_GlobalMetadata);
     size_t sectionOffset =
-        il2cpp_functions::s_GlobalMetadataHeader->typeDefinitionsOffset;
+        i2c::functions::s_GlobalMetadataHeader->typeDefinitions.offset;
 
     auto *typeDefinitions =
         MetadataSection<const Il2CppTypeDefinition *>(metadata, sectionOffset);
@@ -85,17 +87,16 @@ void ModLoader::Initialize() {
     auto &logger = MLogger;
     logger.info("Initializing ModLoader");
 
-    il2cpp_functions::Init();
     XRefHelper xref;
 
-    xref.Init(HookTracker::GetOrig(il2cpp_functions::il2cpp_init));
+    xref.Init(reinterpret_cast<const void *>(i2c::functions::init));
     // Runtime::Init
     const uint32_t *Runtime_Init = xref.bl<2>();
     // MetadataCache::Initialize
     xref.bl<9, 1>();
     // MetadataLoader::LoadMetadataFile
     xref.bl<1>();
-    INSTALL_HOOK_DIRECT(logger, MetadataLoader_LoadMetadataFile,
+    INSTALL_HOOK(logger, MetadataLoader_LoadMetadataFile,
                         xref.hookable());
 
     xref.Init(Runtime_Init);
@@ -113,7 +114,7 @@ void ModLoader::Initialize() {
     xref.b();
     // MetadataCache::Register
     xref.b();
-    INSTALL_HOOK_DIRECT(logger, MetadataCache_Register, xref.hookable());
+    INSTALL_HOOK(logger, MetadataCache_Register, xref.hookable());
 
     xref.Init(s_Il2CppCodegenRegistration);
     g_MetadataRegistration = *xref.pcRelData<Il2CppMetadataRegistration *, 1>();
@@ -125,7 +126,7 @@ void ModLoader::Initialize() {
                   baseMetadata);
     metadataBuilder.Initialize(baseMetadata);
 
-    xref.Init(HookTracker::GetOrig(il2cpp_functions::il2cpp_object_new));
+    xref.Init(reinterpret_cast<const void *>(i2c::functions::object_new));
     // Object::New
     xref.bl();
     // Object::NewAllocSpecific
@@ -136,7 +137,7 @@ void ModLoader::Initialize() {
     xref.bl<2>();
     // SetupFieldsLocked
     xref.bl<9>();
-    INSTALL_HOOK_DIRECT(logger, SetupFieldsLocked, xref.hookable());
+    INSTALL_HOOK(logger, SetupFieldsLocked, xref.hookable());
 
     initialized = true;
 }

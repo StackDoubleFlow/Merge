@@ -1,7 +1,7 @@
 #include "merge-api.h"
 #include "Logger.h"
 #include "ModLoader.h"
-#include "beatsaber-hook/shared/utils/utils.h"
+#include "beatsaber-hook/utils.hpp"
 
 namespace Merge::API {
 
@@ -164,7 +164,6 @@ Il2CppTypeDefinition CreateType(ImageIndex image,
     ModLoader::addedTypes.push_back(new Il2CppType(addedType));
     typeDef.declaringTypeIndex = -1;
     typeDef.parentIndex = type.parent;
-    typeDef.elementTypeIndex = -1;
     // TODO: Generics
     typeDef.genericContainerIndex = -1;
     typeDef.flags = type.attrs;

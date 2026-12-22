@@ -67,3 +67,13 @@ extern.cmake
 
 # QMOD Schema
 mod.json.schema
+# QPM v2
+toolchain.json
+qpm2.shared.json.backup
+
+# Build
+build/
+.cargo/
+
+# local qpkg output
+*.qpkg

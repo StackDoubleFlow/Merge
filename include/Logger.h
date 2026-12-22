@@ -1,5 +1,5 @@
 #pragma once
-#include "paper/shared/logger.hpp"
+#include "paper2_scotland2/logger.hpp"
 
 constexpr auto MLogger = Paper::ConstLoggerContext("Merge");
 

@@ -2,7 +2,7 @@
 #include "Tests.h"
 #include "Logger.h"
 #include "merge-api.h"
-#include "beatsaber-hook/shared/utils/il2cpp-utils.hpp"
+#include "beatsaber-hook/api.hpp"
 
 using namespace Merge::API;
 

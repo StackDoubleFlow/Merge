@@ -1,6 +1,7 @@
 #include "ModReader.h"
 #include "Logger.h"
-#include "beatsaber-hook/shared/utils/utils-functions.h"
+#include "beatsaber-hook/utils.hpp"
+#include "scotland2/modloader.h"
 
 #include <fcntl.h>
 #include <sys/mman.h>
