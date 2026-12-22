@@ -65,6 +65,10 @@
       "paper2_scotland2": {
         "versionRange": "^4.8.1",
         "qmod": "required"
+      },
+      "reflectcpp": {
+        "versionRange": "^0.27.1",
+        "qmod": "required"
       }
     },
     "devDependencies": {
@@ -122,6 +126,14 @@
       "qpkgChecksum": "da6439e3f0f09384cdcf95ee5329ad990ae8d0f96b0e661b093231a955b21f75",
       "restoredBinaries": [
         "build/arm64-v8a/libpaper2_scotland2.so"
+      ],
+      "restoredEnv": {}
+    },
+    "reflectcpp": {
+      "restoredVersion": "0.27.1",
+      "qpkgChecksum": "57472f1f3248042b2fd6afdd7dbe19a59f22612fa5e2c6c3f09d053edb27665b",
+      "restoredBinaries": [
+        "build/libreflectcpp.so"
       ],
       "restoredEnv": {}
     },

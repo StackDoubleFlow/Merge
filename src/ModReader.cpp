@@ -9,6 +9,10 @@
 
 namespace fs = std::filesystem;
 
+fs::path ModReader::GetModsDirectory() {
+    return modloader::get_modloader_source_path();
+}
+
 void *ModReader::ReadBaseMetadata() {
     fs::path path = "/sdcard/Android/data";
     path = path / modloader::get_application_id();

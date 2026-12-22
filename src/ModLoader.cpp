@@ -6,6 +6,7 @@
 #include "merge-api.h"
 #include <set>
 #include "XRefHelper.h"
+#include "JsonTypes.h"
 #include "beatsaber-hook/api.hpp"
 #define IL2CPP_FUNC_VISIBILITY public
 #include "beatsaber-hook/hooking.hpp"
@@ -92,6 +93,8 @@ void ModLoader::Initialize() {
                   baseMetadata);
     metadataBuilder.Initialize(baseMetadata, g_MetadataRegistration->typesCount);
     baseTypeDefinitionsCount = metadataBuilder.typeDefinitions.size();
+
+    Merge::Json::LoadAll();
 
     initialized = true;
 }
